@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>台灣社會住宅地圖</title>
+  <link href="https://api.mapbox.com/mapbox-gl-js/v3.3.0/mapbox-gl.css" rel="stylesheet">
+  <script src="https://api.mapbox.com/mapbox-gl-js/v3.3.0/mapbox-gl.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&family=Noto+Serif+TC:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    :root{--ink:#1a1a2e;--slate:#2d3561;--sky:#4a90d9;--mint:#52c4a0;--coral:#e86c5a;--sand:#f5f0e8;--white:#ffffff;--gold:#f5c842}
+    html,body{height:100%;font-family:'Noto Sans TC',sans-serif;background:var(--ink);color:var(--white)}
+    header{position:fixed;top:0;left:0;right:0;z-index:100;background:rgba(26,26,46,0.92);backdrop-filter:blur(12px);border-bottom:1px solid rgba(255,255,255,0.08);display:flex;align-items:center;justify-content:space-between;padding:14px 28px;height:64px}
+    .logo{display:flex;align-items:center;gap:12px}
+    .logo-icon{width:36px;height:36px;background:linear-gradient(135deg,var(--sky),var(--mint));border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:18px}
+    .logo-text{font-family:'Noto Serif TC',serif;font-size:1.1rem;font-weight:700;letter-spacing:0.04em}
+    .logo-sub{font-size:0.7rem;color:rgba(255,255,255,0.5);letter-spacing:0.06em}
+    .header-stats{display:flex;gap:24px;align-items:center}
+    .stat{text-align:right}
+    .stat-num{font-size:1.3rem;font-weight:700;color:var(--mint);line-height:1}
+    .stat-label{font-size:0.65rem;color:rgba(255,255,255,0.5);margin-top:2px}
+    .stat-src .stat-num{font-size:0.72rem;color:rgba(255,255,255,0.45);font-weight:400}
+    .analysis-btn{background:linear-gradient(135deg,var(--sky),var(--mint));border:none;border-radius:8px;color:white;padding:9px 16px;font-size:0.78rem;font-weight:500;font-family:'Noto Sans TC',sans-serif;cursor:pointer;display:flex;align-items:center;gap:6px;transition:opacity 0.2s;white-space:nowrap}
+    .analysis-btn:hover{opacity:0.85}
+    #map{position:fixed;top:64px;left:0;right:0;bottom:0;transition:right 0.3s ease}
+    #map.shifted{right:304px}
+    .city-panel{position:fixed;top:80px;right:-320px;width:280px;max-height:calc(100vh - 160px);overflow-y:auto;z-index:60;background:rgba(26,26,46,0.96);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,0.12);border-radius:12px;padding:22px;transition:right 0.3s ease;box-shadow:0 12px 40px rgba(0,0,0,0.4)}
+    .city-panel.visible{right:24px}
+    .city-panel-title{font-family:'Noto Serif TC',serif;font-size:1.35rem;font-weight:700;margin-bottom:16px}
+    .city-panel-row{display:flex;justify-content:space-between;gap:10px;font-size:0.8rem;padding:9px 0;border-bottom:1px solid rgba(255,255,255,0.07)}
+    .city-panel-row .k{color:rgba(255,255,255,0.5)}
+    .city-panel-row .v{font-weight:600;text-align:right}
+    .city-panel-compare{margin-top:14px;padding:10px 12px;border-radius:8px;font-size:0.76rem;line-height:1.5;background:rgba(82,196,160,0.14);color:var(--mint)}
+    .city-panel-compare.below{background:rgba(232,108,90,0.14);color:var(--coral)}
+    .sidebar{position:fixed;top:64px;left:0;bottom:0;width:320px;z-index:50;background:rgba(26,26,46,0.95);backdrop-filter:blur(16px);border-right:1px solid rgba(255,255,255,0.08);display:flex;flex-direction:column;overflow:hidden;transition:transform 0.3s ease}
+    .sidebar.collapsed{transform:translateX(-320px)}
+    .sidebar-toggle{position:fixed;left:320px;top:50%;transform:translateY(-50%);z-index:51;width:24px;height:48px;background:rgba(26,26,46,0.9);border:1px solid rgba(255,255,255,0.1);border-left:none;border-radius:0 6px 6px 0;cursor:pointer;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,0.6);font-size:12px;transition:all 0.3s}
+    .sidebar-toggle.collapsed{left:0}
+    .sidebar-header{padding:20px 20px 12px;border-bottom:1px solid rgba(255,255,255,0.08);overflow-y:auto}
+    .sidebar-title{font-size:0.8rem;font-weight:700;letter-spacing:0.12em;color:rgba(255,255,255,0.4);text-transform:uppercase;margin-bottom:12px}
+    .search-wrap{position:relative;margin-bottom:12px}
+    .search-input{width:100%;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:10px 36px 10px 14px;color:white;font-size:0.85rem;font-family:'Noto Sans TC',sans-serif;outline:none;transition:border-color 0.2s}
+    .search-input:focus{border-color:var(--sky)}
+    .search-input::placeholder{color:rgba(255,255,255,0.3)}
+    .search-icon{position:absolute;right:12px;top:50%;transform:translateY(-50%);color:rgba(255,255,255,0.3);font-size:14px}
+    .filter-group-label{font-size:0.63rem;color:rgba(255,255,255,0.35);letter-spacing:0.08em;margin:12px 0 6px;text-transform:uppercase}
+    .filter-row{display:flex;gap:6px;flex-wrap:wrap}
+    .filter-btn{padding:5px 12px;border-radius:20px;border:1px solid rgba(255,255,255,0.15);background:transparent;color:rgba(255,255,255,0.6);font-size:0.72rem;font-family:'Noto Sans TC',sans-serif;cursor:pointer;transition:all 0.2s;white-space:nowrap}
+    .filter-btn:hover,.filter-btn.active{background:var(--sky);border-color:var(--sky);color:white}
+    .city-select{width:100%;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:8px 10px;color:white;font-size:0.8rem;font-family:'Noto Sans TC',sans-serif;outline:none}
+    .city-select option{background:#1a1a2e;color:white}
+    .reserve-count-note{font-size:0.72rem;color:rgba(255,255,255,0.4);margin-top:10px}
+    .reserve-count-badge{color:var(--gold);font-weight:700}
+    .housing-list{flex:1;overflow-y:auto;padding:8px 0}
+    .housing-list::-webkit-scrollbar{width:4px}
+    .housing-list::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.15);border-radius:2px}
+    .housing-item{padding:14px 20px;border-bottom:1px solid rgba(255,255,255,0.09);cursor:pointer;transition:background 0.15s;display:flex;gap:10px}
+    .housing-item:hover,.housing-item.active{background:rgba(74,144,217,0.12)}
+    .item-index{font-size:0.68rem;color:rgba(255,255,255,0.3);font-weight:700;flex-shrink:0;padding-top:2px;min-width:18px}
+    .item-body{flex:1;min-width:0}
+    .item-name{font-size:0.9rem;font-weight:700;margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .item-meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    .item-city{font-size:0.7rem;color:rgba(255,255,255,0.4)}
+    .item-units{font-size:0.72rem;color:var(--mint);font-weight:600}
+    .item-status{font-size:0.65rem;padding:2px 8px;border-radius:10px;font-weight:500;margin-left:auto}
+    .status-good{background:rgba(82,196,160,0.2);color:var(--mint)}
+    .status-plan{background:rgba(74,144,217,0.2);color:var(--sky)}
+    .status-build{background:rgba(232,108,90,0.2);color:var(--coral)}
+    .mapboxgl-popup-content{background:rgba(26,26,46,0.97)!important;backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,0.12)!important;border-radius:12px!important;padding:0!important;color:white;min-width:220px;box-shadow:0 8px 32px rgba(0,0,0,0.4)!important}
+    .mapboxgl-popup-tip{display:none!important}
+    .popup-inner{padding:16px}
+    .popup-tag{font-size:0.65rem;font-weight:700;letter-spacing:0.1em;color:var(--sky);margin-bottom:8px}
+    .popup-name{font-size:1rem;font-weight:700;margin-bottom:8px;line-height:1.3}
+    .popup-row{display:flex;justify-content:space-between;gap:12px;font-size:0.75rem;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.07)}
+    .popup-row:last-child{border:none}
+    .popup-key{color:rgba(255,255,255,0.45);flex-shrink:0}
+    .popup-val{font-weight:500;text-align:right}
+    .popup-val a{color:var(--sky)}
+    .legend{position:fixed;bottom:24px;right:24px;z-index:50;background:rgba(26,26,46,0.92);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,0.1);border-radius:10px;padding:14px 16px;max-width:220px;transition:right 0.3s ease}
+    .legend.shifted{right:304px}
+    .legend-title{font-size:0.65rem;font-weight:700;letter-spacing:0.1em;color:rgba(255,255,255,0.4);margin-bottom:10px;text-transform:uppercase}
+    .legend-item{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:0.75rem;color:rgba(255,255,255,0.7)}
+    .legend-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+    .legend-sep{height:1px;background:rgba(255,255,255,0.08);margin:8px 0}
+    .legend-gradient{height:10px;border-radius:4px;background:linear-gradient(90deg,rgba(74,144,217,0.15),rgba(74,144,217,0.35),rgba(74,144,217,0.55),rgba(82,196,160,0.65));margin-bottom:4px}
+    .legend-gradient-labels{display:flex;justify-content:space-between;font-size:0.62rem;color:rgba(255,255,255,0.4);margin-bottom:8px}
+    .empty-state{padding:32px 20px;text-align:center;color:rgba(255,255,255,0.3)}
+    .empty-icon{font-size:2rem;margin-bottom:8px}
+    .empty-text{font-size:0.8rem}
+    .loading-overlay{position:fixed;top:64px;left:0;right:0;bottom:0;z-index:200;background:rgba(26,26,46,0.7);display:flex;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
+    .loading-box{text-align:center;color:rgba(255,255,255,0.8)}
+    .loading-spinner{width:40px;height:40px;border:3px solid rgba(255,255,255,0.1);border-top-color:var(--sky);border-radius:50%;animation:spin 0.8s linear infinite;margin:0 auto 12px}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .loading-text{font-size:0.85rem}
+    .token-overlay{position:fixed;inset:0;z-index:1000;background:rgba(10,10,20,0.94);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center}
+    .token-overlay.hidden{display:none}
+    .token-card{width:480px;max-width:90vw;background:rgba(26,26,46,0.98);border:1px solid rgba(255,255,255,0.12);border-radius:14px;padding:36px 32px;box-shadow:0 20px 60px rgba(0,0,0,0.5)}
+    .token-title{font-family:'Noto Serif TC',serif;font-size:1.3rem;font-weight:700;margin-bottom:8px;text-align:center}
+    .token-desc{font-size:0.85rem;color:rgba(255,255,255,0.75);text-align:center;margin-bottom:22px}
+    .token-input{width:100%;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.15);border-radius:8px;padding:12px 14px;color:white;font-size:0.85rem;font-family:monospace;outline:none;margin-bottom:10px;transition:border-color 0.2s}
+    .token-input:focus{border-color:var(--sky)}
+    .token-error{color:var(--coral);font-size:0.76rem;margin-bottom:10px;display:none}
+    .token-btn{width:100%;background:linear-gradient(135deg,var(--sky),var(--mint));border:none;border-radius:8px;color:white;padding:12px;font-size:0.9rem;font-weight:600;font-family:'Noto Sans TC',sans-serif;cursor:pointer;transition:opacity 0.2s;margin-bottom:16px}
+    .token-btn:hover{opacity:0.85}
+    .token-hint{font-size:0.7rem;color:rgba(255,255,255,0.45);text-align:center;line-height:1.5}
+    .reset-token-btn{background:transparent;border:1px solid rgba(255,255,255,0.2);border-radius:8px;color:rgba(255,255,255,0.6);padding:9px 14px;font-size:0.72rem;font-family:'Noto Sans TC',sans-serif;cursor:pointer;transition:all 0.2s;white-space:nowrap}
+    .reset-token-btn:hover{border-color:rgba(255,255,255,0.4);color:white}
+  </style>
+</head>
+<body>
+<header>
+  <div class="logo">
+    <div class="logo-icon">🏠</div>
+    <div>
+      <div class="logo-text">台灣社會住宅地圖</div>
+      <div class="logo-sub">Taiwan Social Housing Map</div>
+    </div>
+  </div>
+  <div class="header-stats">
+    <div class="stat"><div class="stat-num" id="total-count">0</div><div class="stat-label" id="total-count-label">社會住宅案件</div></div>
+    <div class="stat"><div class="stat-num" id="total-units">0</div><div class="stat-label" id="total-units-label">總戶數</div></div>
+    <div class="stat stat-src"><div class="stat-num" id="data-source">載入中…</div><div class="stat-label" id="data-source-label">來源分布</div></div>
+    <button class="analysis-btn" id="analysis-btn">📊 分析報告</button>
+    <button class="reset-token-btn" id="reset-token-btn">Reset Token</button>
+  </div>
+</header>
+<div class="token-overlay" id="token-overlay">
+  <div class="token-card">
+    <div class="token-title">Taiwan Social Housing Map</div>
+    <div class="token-desc">Enter your Mapbox Access Token to continue</div>
+    <input class="token-input" type="text" id="token-input" placeholder="pk.eyJ1...">
+    <div class="token-error" id="token-error"></div>
+    <button class="token-btn" id="token-submit">Enter</button>
+    <div class="token-hint">Get a free token at mapbox.com. Your token will be saved in this browser.</div>
+  </div>
+</div>
+<div class="sidebar" id="sidebar">
+  <div class="sidebar-header">
+    <div class="sidebar-title">篩選與搜尋</div>
+    <div class="search-wrap">
+      <input class="search-input" type="text" placeholder="搜尋住宅名稱或縣市…" id="search-input">
+      <span class="search-icon">🔍</span>
+    </div>
+    <div class="filter-group-label">興辦來源</div>
+    <div class="filter-row" id="source-filter-row">
+      <button class="filter-btn active" data-source="all">全部</button>
+      <button class="filter-btn" data-source="中央">中央興辦</button>
+      <button class="filter-btn" data-source="地方">地方自辦</button>
+    </div>
+    <div class="filter-group-label">城市</div>
+    <select class="city-select" id="city-select">
+      <option value="all">全部城市</option>
+    </select>
+    <div class="filter-group-label">狀態</div>
+    <div class="filter-row" id="status-filter-row">
+      <button class="filter-btn active" data-status="all">全部</button>
+      <button class="filter-btn" data-status="完工">完工</button>
+      <button class="filter-btn" data-status="管理中">管理中</button>
+      <button class="filter-btn" data-status="興建中">興建中</button>
+      <button class="filter-btn" data-status="規劃中">規劃中</button>
+      <button class="filter-btn" data-status="申租中">申租中</button>
+    </div>
+    <div class="filter-group-label">保留地顯示模式</div>
+    <div class="filter-row" id="reserve-mode-row">
+      <button class="filter-btn active" data-mode="housing">全部社宅</button>
+      <button class="filter-btn" data-mode="reserve">只看保留地</button>
+      <button class="filter-btn" data-mode="both">社宅+保留地</button>
+    </div>
+    <div class="reserve-count-note">目前保留地資料共 <span class="reserve-count-badge" id="reserve-count-badge"></span></div>
+  </div>
+  <div class="housing-list" id="housing-list"></div>
+</div>
+<button class="sidebar-toggle" id="sidebar-toggle">&#8249;</button>
+<div id="map"></div>
+<div class="loading-overlay" id="loading-overlay">
+  <div class="loading-box">
+    <div class="loading-spinner"></div>
+    <div class="loading-text">正在載入社會住宅資料…</div>
+  </div>
+</div>
+<div class="city-panel" id="city-panel">
+  <div class="city-panel-title" id="city-panel-title"></div>
+  <div class="city-panel-row"><span class="k">總案件數</span><span class="v" id="cp-total"></span></div>
+  <div class="city-panel-row"><span class="k">已完工／管理中戶數</span><span class="v" id="cp-good"></span></div>
+  <div class="city-panel-row"><span class="k">興建中戶數</span><span class="v" id="cp-build"></span></div>
+  <div class="city-panel-row"><span class="k">規劃中戶數</span><span class="v" id="cp-plan"></span></div>
+  <div class="city-panel-row"><span class="k">每萬人已提供戶數</span><span class="v" id="cp-density"></span></div>
+  <div class="chart-wrap" style="height:150px;margin-top:14px"><canvas id="cp-pie"></canvas></div>
+  <div class="city-panel-compare" id="cp-compare"></div>
+</div>
+<div class="legend">
+  <div class="legend-title">圖例</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#52c4a0"></div>完工</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#e86c5a"></div>興建中</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#4a90d9"></div>規劃中</div>
+  <div class="legend-sep"></div>
+  <div class="legend-item"><svg width="14" height="14" style="flex-shrink:0"><circle cx="7" cy="7" r="5.5" fill="rgba(255,255,255,0.85)"/></svg>中央興辦（圓形）</div>
+  <div class="legend-item"><svg width="14" height="14" style="flex-shrink:0"><rect x="2.9" y="2.9" width="8.2" height="8.2" fill="rgba(255,255,255,0.85)" transform="rotate(45 7 7)"/></svg>地方自辦（菱形）</div>
+  <div class="legend-sep"></div>
+  <div class="legend-item"><div class="legend-dot" style="background:#f5c842"></div>保留地</div>
+  <div class="legend-sep"></div>
+  <div class="legend-title" style="margin-bottom:6px">縣市社宅密度</div>
+  <div class="legend-gradient"></div>
+  <div class="legend-gradient-labels"><span>少</span><span>多（戶數）</span></div>
+</div>
+<script>
+function submitToken(){
+  console.log('[Token] submit clicked');
+  const val=document.getElementById('token-input').value.trim();
+  const errEl=document.getElementById('token-error');
+  if(!val.startsWith('pk.')){
+    console.log('[Token] rejected, does not start with "pk."');
+    errEl.textContent='Token must start with "pk."';
+    errEl.style.display='block';
+    return;
+  }
+  errEl.style.display='none';
+  localStorage.setItem('mapbox_token',val);
+  mapboxgl.accessToken=val;
+  console.log('[Token] accessToken set, length:',val.length);
+  const overlay=document.getElementById('token-overlay');
+  overlay.classList.add('hidden');
+  console.log('[Token] overlay hidden:',overlay.classList.contains('hidden'));
+  startApp();
+}
+document.getElementById('token-submit').addEventListener('click',submitToken);
+document.getElementById('token-input').addEventListener('keydown',e=>{if(e.key==='Enter')submitToken()});
+document.getElementById('reset-token-btn').addEventListener('click',()=>{
+  console.log('[Token] reset clicked, reloading page');
+  localStorage.removeItem('mapbox_token');
+  location.reload();
+});
+
+const savedToken=localStorage.getItem('mapbox_token');
+if(savedToken&&savedToken.startsWith('pk.')){
+  console.log('[Token] found valid-looking saved token, length:',savedToken.length);
+  mapboxgl.accessToken=savedToken;
+  document.getElementById('token-overlay').classList.add('hidden');
+  startApp();
+}else{
+  if(savedToken){
+    console.log('[Token] saved token is invalid (does not start with "pk."), clearing it');
+    localStorage.removeItem('mapbox_token');
+  }
+  console.log('[Token] no valid saved token, showing token input screen');
+  document.getElementById('token-overlay').classList.remove('hidden');
+  const priorError=sessionStorage.getItem('mapbox_token_error');
+  if(priorError){
+    sessionStorage.removeItem('mapbox_token_error');
+    const errEl=document.getElementById('token-error');
+    if(errEl){
+      errEl.textContent='Your previous token was rejected by Mapbox ('+priorError+'). Check that it is correct and that its URL restrictions include http://localhost:8080, then try again.';
+      errEl.style.display='block';
+    }
+  }
+}
+
+// ── 內嵌資料（來自 all_housing.csv / land_reserve.csv，離線可用） ──
+const HOUSING_DATA=[{"name":"興隆社會住宅E區","city":"台北市","status":"管理中","district":"台北市文山區","address":"臺北市文山區興隆路四段42巷11、13及15號","units":"263","lat":"24.9881557","lng":"121.5585843","url":"https://rent.thurc.org.taipei/Rental/Site/xinglong-e","source":"地方"},{"name":"青年社會住宅一期","city":"台北市","status":"管理中","district":"台北市萬華區","address":"臺北市萬華區青年路與水源路交叉口，原為國防部列管老舊眷舍，緊鄰青年公園與馬場町紀念公園位於新店溪河岸第一排，緊鄰河岸風景及遠眺台北101大樓、台北車站環境優雅。本標的建築規劃設計為1幢2棟","units":"273","lat":"25.0198464","lng":"121.5042755","url":"https://rent.thurc.org.taipei/Rental/Site/qingnian","source":"地方"},{"name":"南港機廠社會住宅 1 區","city":"台北市","status":"管理中","district":"台北市","address":"臺北市南港區忠孝東路七段10號及12號","units":"442","lat":"25.050759","lng":"121.5964871","url":"https://rent.thurc.org.taipei/Rental/Site/nangangdepot1","source":"地方"},{"name":"南港區經貿社會住宅","city":"台北市","status":"管理中","district":"台北市南港區","address":"臺北市南港區興東街36號","units":"118","lat":"25.0562504","lng":"121.6103575","url":"https://rent.thurc.org.taipei/Rental/Site/jingmao","source":"地方"},{"name":"信義區六張犁社會住宅1、2區","city":"台北市","status":"管理中","district":"台北市信義區","address":"臺北市信義區信安街27號","units":"722","lat":"25.0275393","lng":"121.5584102","url":"https://rent.thurc.org.taipei/Rental/Site/liuzhangli","source":"地方"},{"name":"文山區樟新水岸社會住宅","city":"台北市","status":"管理中","district":"台北市文山區","address":"臺北市文山區樟新街65號","units":"192","lat":"24.9775519","lng":"121.5563654","url":"https://rent.thurc.org.taipei/Rental/Site/zhangxinshuian","source":"地方"},{"name":"文山區興隆社會住宅A區","city":"台北市","status":"管理中","district":"台北市","address":"臺北市文山區興隆路四段42巷1號及3號","units":"340","lat":"24.9880739","lng":"121.560083","url":"https://rent.thurc.org.taipei/Rental/Site/xinglong_a","source":"地方"},{"name":"文山區興隆D2區社會住宅","city":"台北市","status":"管理中","district":"台北市","address":"","units":"510","lat":"24.9880198","lng":"121.5627746","url":"https://rent.thurc.org.taipei/Rental/Site/xinglong","source":"地方"},{"name":"華榮社會住宅","city":"台北市","status":"管理中","district":"台北市","address":"臺北市士林區華聲街17號","units":"118","lat":"25.0964261","lng":"121.5224813","url":"https://rent.thurc.org.taipei/Rental/Site/huarong","source":"地方"},{"name":"松山區健康社會住宅","city":"台北市","status":"管理中","district":"台北市松山區","address":"臺北市松山區健康路285、305、309、317、323號","units":"253","lat":"25.0543129","lng":"121.5639936","url":"https://rent.thurc.org.taipei/Rental/Site/jiankang","source":"地方"},{"name":"和興水岸社會住宅","city":"台北市","status":"管理中","district":"台北市文山區","address":"臺北市文山區和興路88號","units":"174","lat":"24.9850552","lng":"121.5493036","url":"https://rent.thurc.org.taipei/Rental/Site/hesingshueian","source":"地方"},{"name":"青年社會住宅2區","city":"台北市","status":"管理中","district":"台北市萬華區","address":"臺北市萬華區青年路180號","units":"518","lat":"25.0205054","lng":"121.5029266","url":"https://rent.thurc.org.taipei/Rental/Site/qingnian-2","source":"地方"},{"name":"內湖區舊宗社會住宅","city":"台北市","status":"管理中","district":"台北市內湖區","address":"臺北市內湖區舊宗路一段185號","units":"97","lat":"25.0623583","lng":"121.5780006","url":"https://rent.thurc.org.taipei/Rental/Site/jiuzong","source":"地方"},{"name":"廣慈社會住宅3區","city":"台北市","status":"管理中","district":"台北市信義區","address":"臺北市信義區福德街與大道路路口，本市信義區福德街84巷30號","units":"476","lat":"25.0382962","lng":"121.584299","url":"https://rent.thurc.org.taipei/Rental/Site/guangci_3","source":"地方"},{"name":"廣慈2區社會住宅","city":"台北市","status":"管理中","district":"台北市","address":"","units":"522","lat":"25.0386319","lng":"121.5814044","url":"https://rent.thurc.org.taipei/Rental/Site/guangci_d","source":"地方"},{"name":"廣慈社會住宅1區","city":"台北市","status":"管理中","district":"台北市","address":"","units":"522","lat":"25.0391503","lng":"121.582472","url":"https://rent.thurc.org.taipei/Rental/Site/guangci_e","source":"地方"},{"name":"福星社會住宅","city":"台北市","status":"管理中","district":"台北市","address":"","units":"255","lat":"25.0469825","lng":"121.5063531","url":"https://rent.thurc.org.taipei/Rental/Site/fuxing","source":"地方"},{"name":"莒光社會住宅","city":"台北市","status":"管理中","district":"台北市","address":"","units":"201","lat":"25.0318047","lng":"121.500225","url":"https://rent.thurc.org.taipei/Rental/Site/juguang","source":"地方"},{"name":"內湖區行善社會住宅","city":"台北市","status":"管理中","district":"台北市內湖區","address":"臺北市內湖區行善路266、268號","units":"4","lat":"25.0604017","lng":"121.5816949","url":"https://rent.thurc.org.taipei/Rental/Site/xingshan","source":"地方"},{"name":"斯文社會住宅","city":"台北市","status":"管理中","district":"台北市大同區","address":"臺北市大同區大龍街91巷10及12號","units":"116","lat":"25.0671859","lng":"121.5168487","url":"https://rent.thurc.org.taipei/Rental/Site/svenly3","source":"地方"},{"name":"臺北市小彎社會住宅","city":"台北市","status":"管理中","district":"台北市南港區","address":"臺北市南港區向陽路248及250號","units":"341","lat":"25.0573331","lng":"121.5936315","url":"https://rent.thurc.org.taipei/Rental/Site/xiaowan","source":"地方"},{"name":"臺北市新奇岩社會住宅","city":"台北市","status":"管理中","district":"台北市北投區","address":"臺北市北投區磺港路269號","units":"288","lat":"25.123055","lng":"121.5032647","url":"https://rent.thurc.org.taipei/Rental/Site/xinqiyan","source":"地方"},{"name":"士林區永平社會住宅","city":"台北市","status":"管理中","district":"台北市","address":"","units":"51","lat":"25.0888605","lng":"121.5035895","url":"https://rent.thurc.org.taipei/Rental/Site/yongping","source":"地方"},{"name":"南港區中南社會住宅","city":"台北市","status":"管理中","district":"台北市南港區","address":"臺北市南港區舊莊街一段3巷42號","units":"119","lat":"25.0429579","lng":"121.6190295","url":"https://rent.thurc.org.taipei/Rental/Site/zhongnan","source":"地方"},{"name":"內湖區瑞光社會住宅","city":"台北市","status":"管理中","district":"台北市內湖區","address":"臺北市內湖區陽光街321巷1、3、5號","units":"389","lat":"25.0732366","lng":"121.5789221","url":"https://rent.thurc.org.taipei/Rental/Site/ruiguang","source":"地方"},{"name":"大同區明倫社會住宅","city":"台北市","status":"管理中","district":"台北市大同區","address":"臺北市大同區承德路三段285號","units":"380","lat":"25.0732147","lng":"121.5200947","url":"https://rent.thurc.org.taipei/Rental/Site/minglun","source":"地方"},{"name":"內湖區金龍社會住宅","city":"台北市","status":"管理中","district":"台北市","address":"","units":"8","lat":"25.0732096","lng":"121.5789204","url":"https://rent.thurc.org.taipei/Rental/Site/jinlong","source":"地方"},{"name":"文山區木柵社會住宅","city":"台北市","status":"管理中","district":"台北市","address":"臺北市文山區久康街24巷36號","units":"86","lat":"24.989228","lng":"121.566365","url":"https://rent.thurc.org.taipei/Rental/Site/muzha","source":"地方"},{"name":"萬隆站幸福住宅","city":"台北市","status":"管理中","district":"台北市文山區","address":"臺北市文山區羅斯福路5段214號","units":"10","lat":"25.0025727","lng":"121.5385671","url":"https://rent.thurc.org.taipei/Rental/Site/wanlong","source":"地方"},{"name":"新興公共住宅","city":"台北市","status":"管理中","district":"台北市","address":"臺北市中山區林森北路 487 號","units":"37","lat":"25.0613953","lng":"121.5261441","url":"https://rent.thurc.org.taipei/Rental/Site/emerging-markets","source":"地方"},{"name":"敦煌公共住宅","city":"台北市","status":"管理中","district":"台北市","address":"","units":"1","lat":"25.0523809","lng":"121.5371887","url":"https://rent.thurc.org.taipei/Rental/Site/dunhuang","source":"地方"},{"name":"洲美幸福住宅","city":"台北市","status":"管理中","district":"台北市北投區","address":"臺北市北投區福美路202、203、207、211、218、220、221、222、225、226號","units":"None","lat":"25.100785","lng":"121.5049696","url":"https://rent.thurc.org.taipei/Rental/Site/zhoumei","source":"地方"},{"name":"行天宮站幸福住宅","city":"台北市","status":"管理中","district":"台北市中山區","address":"臺北市中山區松江路273號","units":"None","lat":"25.0598938","lng":"121.533425","url":"https://rent.thurc.org.taipei/Rental/Site/xingtian-temple","source":"地方"},{"name":"捷運聯合開發住宅港墘站","city":"台北市","status":"管理中","district":"台北市","address":"","units":"236","lat":"25.0800546","lng":"121.5752003","url":"https://rent.thurc.org.taipei/Rental/Site/gangqian","source":"地方"},{"name":"捷運聯合開發住宅龍山寺站","city":"台北市","status":"管理中","district":"台北市","address":"","units":"61","lat":"25.0351014","lng":"121.4998019","url":"https://rent.thurc.org.taipei/Rental/Site/longshan-temple","source":"地方"},{"name":"捷運聯合開發住宅台北橋站","city":"台北市","status":"管理中","district":"台北市","address":"","units":"499","lat":"25.0329636","lng":"121.5654268","url":"https://rent.thurc.org.taipei/Rental/Site/taipei-bridge","source":"地方"},{"name":"捷運聯合開發住宅小碧潭站","city":"台北市","status":"管理中","district":"台北市","address":"","units":"218","lat":"25.0329694","lng":"121.5654177","url":"https://rent.thurc.org.taipei/Rental/Site/xiaobitan","source":"地方"},{"name":"文山區興隆D1區社會住宅","city":"台北市","status":"管理中","district":"台北市","address":"","units":"272","lat":"24.988296","lng":"121.557859","url":"https://rent.thurc.org.taipei/Rental/Site/xinglong-1","source":"地方"},{"name":"大同區大龍峒社會住宅","city":"台北市","status":"管理中","district":"台北市大同區","address":"臺北市大同區承德路三段212號","units":"45","lat":"25.0712886","lng":"121.5180768","url":"https://rent.thurc.org.taipei/Rental/Site/dalongdong","source":"地方"},{"name":"東明社會住宅","city":"台北市","status":"管理中","district":"台北市南港區","address":"臺北市南港區南港路二段60巷16、17、19號","units":"700","lat":"25.0546344","lng":"121.6038761","url":"https://rent.thurc.org.taipei/Rental/Site/dongming","source":"地方"},{"name":"大同區大橋頭社會住宅","city":"台北市","status":"管理中","district":"台北市大同區","address":"臺北市大同區民權西路237之8號","units":"47","lat":"25.0636155","lng":"121.5118262","url":"https://rent.thurc.org.taipei/Rental/Site/daqiaotou","source":"地方"},{"name":"景文社會住宅","city":"台北市","status":"管理中","district":"台北市","address":"","units":"None","lat":"24.989876","lng":"121.5406359","url":"https://rent.thurc.org.taipei/Rental/Site/jinwen","source":"地方"},{"name":"板橋江翠2號青年社會住宅","city":"新北市","status":"申租中","district":"新北市板橋區","address":"新北市板橋區華江一路237號","units":"130","lat":"25.034262","lng":"121.472087","url":"https://www.nthurc.org.tw/social-housing/cases/38","source":"地方"},{"name":"新莊中環青年社會住宅(都更中繼住宅)","city":"新北市","status":"申租中","district":"新北市新莊區","address":"新北市新莊區中環路二段453號","units":"11","lat":"25.045692518063614","lng":"121.4418106254964","url":"https://www.nthurc.org.tw/social-housing/cases/59","source":"地方"},{"name":"新莊立言青年社會住宅(都更中繼住宅)","city":"新北市","status":"申租中","district":"新北市新莊區","address":"新北市新莊區新泰路423號","units":"16","lat":"25.045499658606424","lng":"121.44279731007025","url":"https://www.nthurc.org.tw/social-housing/cases/63","source":"地方"},{"name":"三重中興青年社會住宅(都更中繼住宅)","city":"新北市","status":"申租中","district":"新北市三重區","address":"新北市三重區重新路五段611號","units":"35","lat":"25.0449026183318","lng":"121.46802816774128","url":"https://www.nthurc.org.tw/social-housing/cases/65","source":"地方"},{"name":"土城運校青年社會住宅(都更中繼住宅)","city":"新北市","status":"申租中","district":"新北市土城區","address":"新北市土城區中央路四段12號","units":"6","lat":"24.961366276181185","lng":"121.42125912080749","url":"https://www.nthurc.org.tw/social-housing/cases/66","source":"地方"},{"name":"土城員和2號青年社會社宅","city":"新北市","status":"申租中","district":"新北市土城區","address":"新北市土城區莊園街260號","units":"135","lat":"24.981268129371024","lng":"121.44787201436533","url":"https://www.nthurc.org.tw/social-housing/cases/67","source":"地方"},{"name":"新莊新豐青年社會住宅","city":"新北市","status":"管理中","district":"新北市新莊區","address":"新北市新莊區樹新路222號","units":"76","lat":"25.000510932280882","lng":"121.43131869932115","url":"https://www.nthurc.org.tw/social-housing/cases/1","source":"地方"},{"name":"板橋府中青年社會住宅","city":"新北市","status":"管理中","district":"新北市板橋區","address":"新北市板橋區府後街2號","units":"72","lat":"25.01035","lng":"121.45933","url":"https://www.nthurc.org.tw/social-housing/cases/2","source":"地方"},{"name":"永和秀朗青年社會住宅","city":"新北市","status":"管理中","district":"新北市永和區","address":"新北市永和區永利路73號","units":"36","lat":"25.00402","lng":"121.52103","url":"https://www.nthurc.org.tw/social-housing/cases/3","source":"地方"},{"name":"新店央北青年社會住宅","city":"新北市","status":"管理中","district":"新北市新店區","address":"新北市新店區央北二路398號","units":"1070","lat":"24.98217693500705","lng":"121.52619492579228","url":"https://www.nthurc.org.tw/social-housing/cases/5","source":"地方"},{"name":"三峽國光一期青年社會住宅","city":"新北市","status":"管理中","district":"新北市三峽區","address":"新北市三峽區三樹一街2號","units":"241","lat":"24.937324","lng":"121.376618","url":"https://www.nthurc.org.tw/social-housing/cases/6","source":"地方"},{"name":"三峽北大青年社會住宅","city":"新北市","status":"管理中","district":"新北市三峽區","address":"新北市三峽區大學路1號","units":"28","lat":"24.939669","lng":"121.377610","url":"https://www.nthurc.org.tw/social-housing/cases/7","source":"地方"},{"name":"土城明德青年社會住宅","city":"新北市","status":"管理中","district":"新北市土城區","address":"新北市土城區清水路41號","units":"30","lat":"24.980801287720265","lng":"121.45493032329094","url":"https://www.nthurc.org.tw/social-housing/cases/11","source":"地方"},{"name":"三重五谷王青年社會住宅","city":"新北市","status":"管理中","district":"新北市三重區","address":"新北市三重區神農街481號","units":"12","lat":"25.05854115894303","lng":"121.47456283980277","url":"https://www.nthurc.org.tw/social-housing/cases/12","source":"地方"},{"name":"土城員和青年社會住宅","city":"新北市","status":"管理中","district":"新北市土城區","address":"新北市土城區莊園街151號","units":"534","lat":"24.981168","lng":"121.448476","url":"https://www.nthurc.org.tw/social-housing/cases/18","source":"地方"},{"name":"板橋永翠青年社會住宅","city":"新北市","status":"管理中","district":"新北市板橋區","address":"新北市板橋區藝文街199號","units":"21","lat":"25.021258","lng":"121.450971","url":"https://www.nthurc.org.tw/social-housing/cases/19","source":"地方"},{"name":"新店斯馨1號青年社會住宅","city":"新北市","status":"管理中","district":"新北市新店區","address":"新北市新店區順德街128號","units":"12","lat":"24.978387","lng":"121.532044","url":"https://www.nthurc.org.tw/social-housing/cases/20","source":"地方"},{"name":"新店斯馨2號青年社會住宅","city":"新北市","status":"管理中","district":"新北市新店區","address":"新北市新店區十四張路381號","units":"14","lat":"24.983581","lng":"121.525859","url":"https://www.nthurc.org.tw/social-housing/cases/21","source":"地方"},{"name":"永和中正橋青年社會住宅","city":"新北市","status":"管理中","district":"新北市永和區","address":"新北市永和區永和路二段303號","units":"70","lat":"25.016595","lng":"121.515629","url":"https://www.nthurc.org.tw/social-housing/cases/22","source":"地方"},{"name":"新店民安青年社會住宅","city":"新北市","status":"管理中","district":"新北市新店區","address":"新北市新店區安民街3巷6弄","units":"194","lat":"24.964715","lng":"121.514755","url":"https://www.nthurc.org.tw/social-housing/cases/33","source":"地方"},{"name":"土城永和青年社會住宅","city":"新北市","status":"管理中","district":"新北市土城區","address":"新北市土城區承天路4巷2號","units":"66","lat":"24.964761","lng":"121.435730","url":"https://www.nthurc.org.tw/social-housing/cases/34","source":"地方"},{"name":"土城大安青年社會住宅","city":"新北市","status":"管理中","district":"新北市土城區","address":"新北市土城區中央路三段89巷150號","units":"88","lat":"24.966126","lng":"121.438869","url":"https://www.nthurc.org.tw/social-housing/cases/35","source":"地方"},{"name":"中和安邦青年社會住宅","city":"新北市","status":"管理中","district":"新北市中和區","address":"新北市中和區連城路142號","units":"632","lat":"24.999478","lng":"121.494881","url":"https://www.nthurc.org.tw/social-housing/cases/36","source":"地方"},{"name":"三峽國光二期青年社會住宅","city":"新北市","status":"管理中","district":"新北市三峽區","address":"新北市三峽區國安街6號","units":"921","lat":"24.940083","lng":"121.373778","url":"https://www.nthurc.org.tw/social-housing/cases/37","source":"地方"},{"name":"泰山中山青年社會住宅","city":"新北市","status":"管理中","district":"新北市泰山區","address":"新北市泰山區明志路三段","units":"210","lat":"25.029722","lng":"121.420011","url":"https://www.nthurc.org.tw/social-housing/cases/39","source":"地方"},{"name":"板橋民權青年社會住宅","city":"新北市","status":"管理中","district":"新北市板橋區","address":"新北市板橋區公館街20號","units":"199","lat":"25.013601","lng":"121.459734","url":"https://www.nthurc.org.tw/social-housing/cases/41","source":"地方"},{"name":"新莊副都心青年社會住宅","city":"新北市","status":"管理中","district":"新北市新莊區","address":"新北市新莊區榮華路一段135號","units":"23","lat":"25.055204","lng":"121.453637","url":"https://www.nthurc.org.tw/social-housing/cases/44","source":"地方"},{"name":"板橋來青出租住宅","city":"新北市","status":"管理中","district":"新北市板橋區","address":"新北市板橋區公館街20號","units":"36","lat":"25.013601","lng":"121.459734","url":"https://www.nthurc.org.tw/social-housing/cases/46","source":"地方"},{"name":"五股成州青年社會住宅","city":"新北市","status":"管理中","district":"新北市五股區","address":"新北市五股區成泰路三段318號","units":"10","lat":"25.096874482956256","lng":"121.44960608650612","url":"https://www.nthurc.org.tw/social-housing/cases/47","source":"地方"},{"name":"土城明德2號青年社會住宅","city":"新北市","status":"管理中","district":"新北市土城區","address":"新北市土城區學士路137號","units":"24","lat":"24.980305083346778","lng":"121.45049798722408","url":"https://www.nthurc.org.tw/social-housing/cases/48","source":"地方"},{"name":"板橋江翠青年社會住宅","city":"新北市","status":"管理中","district":"新北市板橋區","address":"新北市板橋區華江一路119號","units":"52","lat":"25.035311094594256","lng":"121.47432077558695","url":"https://www.nthurc.org.tw/social-housing/cases/49","source":"地方"},{"name":"新店斯馨3號青年社會住宅","city":"新北市","status":"管理中","district":"新北市新店區","address":"新北市新店區央北二路375號","units":"20","lat":"24.981719702924366","lng":"121.52514089575952","url":"https://www.nthurc.org.tw/social-housing/cases/51","source":"地方"},{"name":"土城明德3號青年社會住宅","city":"新北市","status":"管理中","district":"新北市土城區","address":"新北市土城區金城路二段181號","units":"11","lat":"24.98160415098137","lng":"121.45398137451349","url":"https://www.nthurc.org.tw/social-housing/cases/52","source":"地方"},{"name":"泰山信華青年社會住宅","city":"新北市","status":"管理中","district":"新北市泰山區","address":"新北市泰山區坡雅路139號","units":"14","lat":"25.046914250318288","lng":"121.43932388299513","url":"https://www.nthurc.org.tw/social-housing/cases/53","source":"地方"},{"name":"五股芳洲青年社會住宅","city":"新北市","status":"管理中","district":"新北市五股區","address":"新北市五股區芳洲二路29號","units":"23","lat":"25.08651405909763","lng":"121.44426698847072","url":"https://www.nthurc.org.tw/social-housing/cases/54","source":"地方"},{"name":"三重五谷王2號青年社會住宅","city":"新北市","status":"管理中","district":"新北市三重區","address":"新北市三重區五谷王北街43號","units":"19","lat":"25.04947387238383","lng":"121.4758967406839","url":"https://www.nthurc.org.tw/social-housing/cases/55","source":"地方"},{"name":"三重成功青年社會住宅","city":"新北市","status":"管理中","district":"新北市三重區","address":"新北市三重區成功路118號","units":"18","lat":"25.051798368371262","lng":"121.48637052534272","url":"https://www.nthurc.org.tw/social-housing/cases/56","source":"地方"},{"name":"中和民樂青年社會住宅","city":"新北市","status":"管理中","district":"新北市中和區","address":"新北市中和區中山路二段453號","units":"44","lat":"25.00474990183895","lng":"121.48388626319215","url":"https://www.nthurc.org.tw/social-housing/cases/57","source":"地方"},{"name":"五股成州2號青年社會住宅","city":"新北市","status":"管理中","district":"新北市五股區","address":"新北市五股區成洲七路32號","units":"11","lat":"25.104848929088902","lng":"121.45469425972516","url":"https://www.nthurc.org.tw/social-housing/cases/58","source":"地方"},{"name":"豐原區安康一期社會住宅","city":"台中市","status":"完工","district":"台中市豐原區","address":"臺中市豐原區永康路280號","units":"200","lat":"24.2402809","lng":"120.7229538","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC001","source":"地方"},{"name":"大里區光正一期社會住宅","city":"台中市","status":"完工","district":"台中市大里區","address":"臺中市大里區仁化路8號","units":"201","lat":"24.0918442","lng":"120.7293297","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC002","source":"地方"},{"name":"太平區育賢一期社會住宅","city":"台中市","status":"完工","district":"台中市太平區","address":"台中市太平區育賢路258號","units":"300","lat":"24.1583778","lng":"120.7171142","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC003","source":"地方"},{"name":"南屯區精密機械科技創新園區社會住宅","city":"台中市","status":"完工","district":"台中市南屯區","address":"台中市南屯區文山三街366號","units":"190","lat":"24.1467854","lng":"120.6074468","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC004","source":"地方"},{"name":"梧棲區三民社會住宅","city":"台中市","status":"完工","district":"台中市梧棲區","address":"臺中市梧棲區文化路一段86號","units":"300","lat":"24.2503945","lng":"120.5291825","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC005","source":"地方"},{"name":"北屯區巨蛋一期社會住宅","city":"台中市","status":"興建中","district":"台中市北屯區","address":"臺中市北屯區","units":"560","lat":"24.1815237","lng":"120.6861019","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC006","source":"地方"},{"name":"北屯區北屯社會住宅","city":"台中市","status":"完工","district":"台中市北屯區","address":"臺中市北屯區江興街85號、89號","units":"220","lat":"24.1632742","lng":"120.6974067","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC007","source":"地方"},{"name":"豐原區安康段二期社會住宅","city":"台中市","status":"興建中","district":"台中市豐原區","address":"台中市豐原區","units":"500","lat":"24.2521213","lng":"120.7234816","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC008","source":"地方"},{"name":"西屯區國安一期社會住宅","city":"台中市","status":"完工","district":"台中市西屯區","address":"台中市西屯區國安一路88號","units":"500","lat":"24.1917142","lng":"120.6143035","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC009","source":"地方"},{"name":"西屯區國安二、三期社會住宅","city":"台中市","status":"興建中","district":"台中市西屯區","address":"台中市西屯區","units":"780","lat":"24.1769764","lng":"120.6424333","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC010","source":"地方"},{"name":"東區干城社會住宅","city":"台中市","status":"興建中","district":"台中市東區","address":"台中市東區","units":"480","lat":"24.1427702","lng":"120.6944233","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC012","source":"地方"},{"name":"西屯區市政社會住宅","city":"台中市","status":"興建中","district":"台中市西屯區","address":"台中市西屯區","units":"400","lat":"24.1769764","lng":"120.6424333","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC013","source":"地方"},{"name":"烏日區高鐵社會住宅","city":"台中市","status":"完工","district":"台中市烏日區","address":"臺中市烏日區三榮路二段77號","units":"270","lat":"24.1075394","lng":"120.5997216","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC014","source":"地方"},{"name":"大里區光正段二期社會住宅","city":"台中市","status":"興建中","district":"台中市大里區","address":"台中市大里區","units":"232","lat":"24.1046899","lng":"120.6812114","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC015","source":"地方"},{"name":"太平區育賢二期社會住宅","city":"台中市","status":"完工","district":"台中市太平區","address":"臺中市太平區環中東路三段390號","units":"428","lat":"24.1556307","lng":"120.716617","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC016","source":"地方"},{"name":"太平區育賢段三期社會住宅","city":"台中市","status":"完工","district":"台中市太平區","address":"臺中市太平區育才路360號","units":"250","lat":"24.1569516","lng":"120.7165892","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC017","source":"地方"},{"name":"東區恊園社會住宅","city":"台中市","status":"完工","district":"台中市東區","address":"臺中市東區進化路232號","units":"100","lat":"24.1502189","lng":"120.6946383","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC018","source":"地方"},{"name":"東區台中公園一期社會住宅","city":"台中市","status":"完工","district":"台中市東區","address":"臺中市東區雙十路一段8之32號","units":"802","lat":"24.14558","lng":"120.6868318","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC019","source":"地方"},{"name":"太平區長億社會住宅","city":"台中市","status":"完工","district":"台中市太平區","address":"臺中市太平區長億路300號","units":"160","lat":"24.1144499","lng":"120.7144857","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC020","source":"地方"},{"name":"南屯區建功3號社會住宅","city":"台中市","status":"完工","district":"台中市南屯區","address":"台中市南屯區建功路85號","units":"98","lat":"24.1363399","lng":"120.6080955","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC021","source":"地方"},{"name":"南屯區建功1號社會住宅","city":"台中市","status":"完工","district":"台中市南屯區","address":"台中市南屯區春安三街225號","units":"78","lat":"24.1354787","lng":"120.6078409","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC022","source":"地方"},{"name":"西屯區中央公園社會住宅","city":"台中市","status":"興建中","district":"台中市西屯區","address":"台中市西屯區","units":"127","lat":"24.1769764","lng":"120.6424333","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC023","source":"地方"},{"name":"南屯區建功2號社會住宅","city":"台中市","status":"完工","district":"台中市南屯區","address":"臺中市南屯區嶺東南路139巷29號","units":"91","lat":"24.1343402","lng":"120.6094182","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC024","source":"地方"},{"name":"南屯區建功段5號社會住宅","city":"台中市","status":"完工","district":"台中市南屯區","address":"台中市南屯區建功路63號","units":"101","lat":"24.1361706","lng":"120.6100242","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC025","source":"地方"},{"name":"東區台中公園二期社會住宅","city":"台中市","status":"興建中","district":"台中市東區","address":"臺中市東區雙十路一段8-11號","units":"24","lat":"24.1451599","lng":"120.686897","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC026","source":"地方"},{"name":"北屯區巨蛋二期社會住宅","city":"台中市","status":"興建中","district":"台中市北屯區","address":"臺中市北屯區新興路及新興路187巷路口","units":"300","lat":"24.1979378","lng":"120.6644488","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC027","source":"地方"},{"name":"大里區光正段三期社會住宅","city":"台中市","status":"興建中","district":"台中市大里區","address":"臺中市大里區仁化路8號旁","units":"600","lat":"24.0918442","lng":"120.7293297","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC028","source":"地方"},{"name":"北區豬事圓滿社會住宅","city":"台中市","status":"興建中","district":"台中市北區","address":"台中市北區興進路1號","units":"1085","lat":"24.1553297","lng":"120.6992654","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC029","source":"地方"},{"name":"北屯區洲際社會住宅","city":"台中市","status":"興建中","district":"台中市","address":"","units":"840","lat":"24.198111","lng":"120.686234","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC030","source":"地方"},{"name":"南屯區建功段6號社會住宅","city":"台中市","status":"興建中","district":"台中市南屯區","address":"","units":"14","lat":"24.134500","lng":"120.609200","url":"https://17zu.taichung.gov.tw/Portal/Building/Detail/GOVTC031","source":"地方"},{"name":"宜居成功","city":"台南市","status":"完工","district":"台南市永康區","address":"臺南市永康區成功里忠孝路195巷52號","units":"109","lat":"23.0031004","lng":"120.2388387","url":"https://rent.tainan.gov.tw/index.php?option=module&lang=cht&task=pageinfo&id=348","source":"地方"},{"name":"宜居仁愛","city":"台南市","status":"完工","district":"台南市仁德區","address":"臺南市仁德區崇聖路一段8號","units":"75","lat":"22.9599409","lng":"120.2212033","url":"https://rent.tainan.gov.tw/index.php?option=module&lang=cht&task=pageinfo&id=349","source":"地方"},{"name":"宜居小東","city":"台南市","status":"完工","district":"台南市北區","address":"台南市北区公园里北門路二段116號","units":"379","lat":"23.0027458","lng":"120.2135079","url":"https://rent.tainan.gov.tw/index.php?option=module&lang=cht&task=pageinfo&id=499","source":"地方"},{"name":"宜居康橋","city":"台南市","status":"興建中","district":"台南市永康區","address":"臺南市永康區東橋里東橋七路151號對面工地","units":"445","lat":"23.0203599","lng":"120.2382711","url":"https://rent.tainan.gov.tw/index.php?option=module&lang=cht&task=pageinfo&id=302","source":"地方"},{"name":"宜居東興","city":"台南市","status":"興建中","district":"台南市北區","address":"臺南市北區中樓里前鋒路183號","units":"104","lat":"23.002591","lng":"120.214533","url":"https://rent.tainan.gov.tw/index.php?option=module&lang=cht&task=pageinfo&id=363","source":"地方"},{"name":"宜居林森","city":"台南市","status":"規劃中","district":"台南市東區","address":"臺南市東區小東里小東路198巷6弄26號","units":"160","lat":"22.9998999","lng":"120.2268758","url":"https://rent.tainan.gov.tw/index.php?option=module&lang=cht&task=pageinfo&id=114","source":"地方"},{"name":"宜居延平","city":"台南市","status":"規劃中","district":"台南市東區","address":"臺南市東區小東里小東路198巷6弄26號","units":"250","lat":"22.9998999","lng":"120.2268758","url":"https://rent.tainan.gov.tw/index.php?option=module&lang=cht&task=pageinfo&id=116","source":"地方"},{"name":"宜居仁和","city":"台南市","status":"興建中","district":"台南市仁德區","address":"臺南市仁德區仁和里二空路65號","units":"182","lat":"22.9588734","lng":"120.2229292","url":"https://rent.tainan.gov.tw/index.php?option=module&lang=cht&task=pageinfo&id=475","source":"地方"},{"name":"宜居後甲","city":"台南市","status":"興建中","district":"台南市東區","address":"臺南市東區後甲里","units":"175","lat":"22.9974714","lng":"120.2377791","url":"https://rent.tainan.gov.tw/index.php?option=module&lang=cht&task=pageinfo&id=492","source":"地方"},{"name":"凱旋青樹社宅","city":"高雄市","status":"完工","district":"高雄市苓雅區","address":"高雄市苓雅區凱旋二路125號","units":"245","lat":"22.63834","lng":"120.31819","url":"https://khouse.kcg.gov.tw/KHOUSEMAP/web_page/LZD010100.jsp","source":"地方"},{"name":"前金大同社宅","city":"高雄市","status":"完工","district":"高雄市前金區","address":"高雄市前金區同愛街34號","units":"48","lat":"22.62721","lng":"120.29412","url":"https://khouse.kcg.gov.tw/KHOUSEMAP/web_page/LZD010100.jsp","source":"地方"},{"name":"台電五甲公宅","city":"高雄市","status":"完工","district":"高雄市鳳山區","address":"高雄市前鎮區班超路118號","units":"55","lat":"22.61493","lng":"120.34592","url":"https://khouse.kcg.gov.tw/KHOUSEMAP/web_page/LZD010100.jsp","source":"地方"},{"name":"楠梓學苑","city":"高雄市","status":"完工","district":"高雄市楠梓區","address":"高雄市楠梓區清豐里卓越路51巷2號","units":"None","lat":"22.751241","lng":"120.33246","url":"https://khouse.kcg.gov.tw/KHOUSEMAP/web_page/LZD010100.jsp","source":"地方"},{"name":"鳳山共合宅","city":"高雄市","status":"完工","district":"高雄市鳳山區","address":"高雄市鳳山區光遠路335號","units":"19","lat":"22.63558","lng":"120.35983","url":"https://khouse.kcg.gov.tw/KHOUSEMAP/web_page/LZD010100.jsp","source":"地方"},{"name":"亞灣社宅一期","city":"高雄市","status":"興建中","district":"高雄市前鎮區","address":"高雄市前鎮區建隆里修成南街31號","units":"None","lat":"22.607234","lng":"120.302631","url":"https://khouse.kcg.gov.tw/KHOUSEMAP/web_page/LZD010100.jsp","source":"地方"},{"name":"亞灣社宅二期","city":"高雄市","status":"興建中","district":"高雄市前鎮區","address":"高雄市前鎮區建隆里復興三路5號","units":"None","lat":"22.60646","lng":"120.302927","url":"https://khouse.kcg.gov.tw/KHOUSEMAP/web_page/LZD010100.jsp","source":"地方"},{"name":"岡山社宅","city":"高雄市","status":"興建中","district":"高雄市岡山區","address":"高雄市岡山區信義里153號","units":"None","lat":"22.783108","lng":"120.292457","url":"https://khouse.kcg.gov.tw/KHOUSEMAP/web_page/LZD010100.jsp","source":"地方"},{"name":"大寮社宅","city":"高雄市","status":"興建中","district":"高雄市大寮區","address":"高雄市大寮區中興里捷西路300號","units":"None","lat":"22.622334","lng":"120.392032","url":"https://khouse.kcg.gov.tw/KHOUSEMAP/web_page/LZD010100.jsp","source":"地方"},{"name":"左營機20","city":"高雄市","status":"興建中","district":"高雄市左營區","address":"高雄市左營區福山里民族一路901號","units":"None","lat":"22.679813","lng":"120.318828","url":"https://khouse.kcg.gov.tw/KHOUSEMAP/web_page/LZD010100.jsp","source":"地方"},{"name":"中路一號社會住宅","city":"桃園市","status":"完工","district":"桃園市桃園區","address":"中路一段18地號","units":"None","lat":"25.007865","lng":"121.2879464","url":"https://www.tshsc.org.tw","source":"地方"},{"name":"中路二號社會住宅","city":"桃園市","status":"完工","district":"桃園市桃園區","address":"中路三段103、105地號","units":"None","lat":"24.9994735","lng":"121.2974543","url":"https://www.tshsc.org.tw","source":"地方"},{"name":"中路三號社會住宅","city":"桃園市","status":"完工","district":"桃園市桃園區","address":"中路一段9地號","units":"None","lat":"25.0073372","lng":"121.285578","url":"https://www.tshsc.org.tw","source":"地方"},{"name":"中路四號社會住宅","city":"桃園市","status":"完工","district":"桃園市桃園區","address":"中路一段10地號","units":"None","lat":"25.0076794","lng":"121.2868819","url":"https://www.tshsc.org.tw","source":"地方"},{"name":"八德一號社會住宅","city":"桃園市","status":"完工","district":"桃園市八德區","address":"興仁段617地號","units":"None","lat":"24.9265827","lng":"121.2807574","url":"https://www.tshsc.org.tw","source":"地方"},{"name":"八德二號社會住宅","city":"桃園市","status":"完工","district":"桃園市八德區","address":"豐田段1428地號","units":"None","lat":"24.9274463","lng":"121.288793","url":"https://www.tshsc.org.tw","source":"地方"},{"name":"八德三號社會住宅","city":"桃園市","status":"完工","district":"桃園市八德區","address":"興仁段621、624地號","units":"None","lat":"24.9252252","lng":"121.2836598","url":"https://www.tshsc.org.tw","source":"地方"},{"name":"中壢一號社會住宅","city":"桃園市","status":"完工","district":"桃園市八德區","address":"東寮段325-4地號","units":"None","lat":"24.9265827","lng":"121.2807574","url":"https://www.tshsc.org.tw","source":"地方"},{"name":"蘆竹一號社會住宅","city":"桃園市","status":"完工","district":"桃園市蘆竹區","address":"大新段424、425地號","units":"None","lat":"25.0214294","lng":"121.2560721","url":"https://www.tshsc.org.tw","source":"地方"},{"name":"蘆竹二號社會住宅","city":"桃園市","status":"完工","district":"桃園市蘆竹區","address":"竹中段259地號","units":"None","lat":"25.0251081","lng":"121.255737","url":"https://www.tshsc.org.tw","source":"地方"},{"name":"楊梅一號社會住宅","city":"桃園市","status":"完工","district":"桃園市楊梅區","address":"金龍段3地號、草湳坡段埔心小段20地號","units":"None","lat":"24.9143231","lng":"121.1854004","url":"https://www.tshsc.org.tw","source":"地方"},{"name":"平鎮一號社會住宅","city":"桃園市","status":"完工","district":"桃園市平鎮區","address":"平鎮段1286地號及南勢段195地號","units":"None","lat":"24.9101996","lng":"121.2078993","url":"https://www.tshsc.org.tw","source":"地方"},{"name":"A10站社會住宅","city":"桃園市","status":"興建中","district":"桃園市蘆竹區","address":"新鼻段169地號","units":"None","lat":"25.0808","lng":"121.28476","url":"https://www.tshsc.org.tw","source":"地方"},{"name":"大興段社會住宅","city":"桃園市","status":"興建中","district":"桃園市蘆竹區","address":"大興段83號","units":"None","lat":"25.0158536","lng":"121.2606456","url":"https://www.tshsc.org.tw","source":"地方"},{"name":"善捷段社會住宅","city":"桃園市","status":"興建中","district":"桃園市龜山區","address":"善捷段298、299地號","units":"None","lat":"25.0567899","lng":"121.3797684","url":"https://www.tshsc.org.tw","source":"地方"},{"name":"興安段社會住宅","city":"桃園市","status":"興建中","district":"桃園市龜山區","address":"龜山區興安段2地號","units":"None","lat":"24.9915802","lng":"121.3319308","url":"https://www.tshsc.org.tw","source":"地方"},{"name":"捷運A20站社會住宅","city":"桃園市","status":"興建中","district":"桃園市中壢區","address":"豐興段268地號","units":"None","lat":"24.98025","lng":"121.21627","url":"https://www.tshsc.org.tw","source":"地方"},{"name":"凌霄好室","city":"台北市","status":"完工","district":"臺北市萬華區","address":"","units":"112","lat":"25.026327","lng":"121.507203","url":"https://sh.hurc.org.tw/A/A-108-001","source":"中央"},{"name":"萬華安居B","city":"台北市","status":"完工","district":"臺北市萬華區","address":"","units":"142","lat":"25.033428","lng":"121.490620","url":"https://sh.hurc.org.tw/A/A-108-004","source":"中央"},{"name":"樂康安居A","city":"台北市","status":"興建中","district":"臺北市內湖區","address":"","units":"128","lat":"25.069936","lng":"121.619286","url":"https://sh.hurc.org.tw/A/A-114-003","source":"中央"},{"name":"樂康安居B","city":"台北市","status":"興建中","district":"臺北市內湖區","address":"","units":"174","lat":"25.070009","lng":"121.619946","url":"https://sh.hurc.org.tw/A/A-114-001","source":"中央"},{"name":"延吉好室","city":"台北市","status":"完工","district":"臺北市松山區","address":"","units":"160","lat":"25.046324","lng":"121.556781","url":"https://sh.hurc.org.tw/A/A-105-001","source":"中央"},{"name":"承德好室","city":"台北市","status":"興建中","district":"臺北市士林區","address":"","units":"87","lat":"25.089780","lng":"121.520228","url":"https://sh.hurc.org.tw/A/A-111-002","source":"中央"},{"name":"忠誠好室","city":"台北市","status":"規劃中","district":"臺北市士林區","address":"","units":"","lat":"25.106671","lng":"121.529500","url":"https://sh.hurc.org.tw/A/A-111-001","source":"中央"},{"name":"新和安居","city":"台北市","status":"規劃中","district":"臺北市萬華區","address":"","units":"","lat":"25.028440","lng":"121.505248","url":"https://sh.hurc.org.tw/A/A-108-003","source":"中央"},{"name":"黎孝好室B","city":"台北市","status":"興建中","district":"臺北市大安區","address":"","units":"52","lat":"25.019448","lng":"121.555961","url":"https://sh.hurc.org.tw/A/A-106-002","source":"中央"},{"name":"黎孝好室A","city":"台北市","status":"興建中","district":"臺北市大安區","address":"","units":"81","lat":"25.019565","lng":"121.556472","url":"https://sh.hurc.org.tw/A/A-106-001","source":"中央"},{"name":"新民好室","city":"台北市","status":"興建中","district":"臺北市北投區","address":"","units":"80","lat":"25.140244","lng":"121.511549","url":"https://sh.hurc.org.tw/A/A-112-001","source":"中央"},{"name":"萬華安居A","city":"台北市","status":"完工","district":"臺北市萬華區","address":"","units":"158","lat":"25.033694","lng":"121.490282","url":"https://sh.hurc.org.tw/A/A-108-002","source":"中央"},{"name":"立農好室","city":"台北市","status":"規劃中","district":"臺北市北投區","address":"","units":"","lat":"25.114759","lng":"121.507329","url":"https://sh.hurc.org.tw/A/A-112-003","source":"中央"},{"name":"秀明好室","city":"台北市","status":"規劃中","district":"臺北市文山區","address":"","units":"","lat":"24.988219","lng":"121.566498","url":"https://sh.hurc.org.tw/A/A-116-002","source":"中央"},{"name":"稻香安居","city":"台北市","status":"完工","district":"臺北市北投區","address":"","units":"468","lat":"25.138665","lng":"121.488723","url":"https://sh.hurc.org.tw/A/A-112-002","source":"中央"},{"name":"芝山安居","city":"台北市","status":"完工","district":"臺北市士林區","address":"","units":"825","lat":"25.103765","lng":"121.523629","url":"https://sh.hurc.org.tw/A/A-111-003","source":"中央"},{"name":"建國安居","city":"台北市","status":"規劃中","district":"臺北市大安區","address":"","units":"","lat":"25.022577","lng":"121.538460","url":"https://sh.hurc.org.tw/A/A-106-003","source":"中央"},{"name":"光華好室","city":"台北市","status":"興建中","district":"臺北市南港區","address":"","units":"162","lat":"25.048344","lng":"121.596810","url":"https://sh.hurc.org.tw/A/A-115-001","source":"中央"},{"name":"保儀安居","city":"台北市","status":"興建中","district":"臺北市文山區","address":"","units":"220","lat":"24.986006","lng":"121.568094","url":"https://sh.hurc.org.tw/A/A-116-001","source":"中央"},{"name":"鶯陶安居","city":"新北市","status":"完工","district":"新北市鶯歌區","address":"","units":"380","lat":"24.949230","lng":"121.342080","url":"https://sh.hurc.org.tw/F/F-239-009","source":"中央"},{"name":"光環安居","city":"新北市","status":"完工","district":"新北市板橋區","address":"","units":"330","lat":"25.017337","lng":"121.481960","url":"https://sh.hurc.org.tw/F/F-220-011","source":"中央"},{"name":"江翠好室","city":"新北市","status":"完工","district":"新北市板橋區","address":"","units":"100","lat":"25.033761","lng":"121.467145","url":"https://sh.hurc.org.tw/F/F-220-006","source":"中央"},{"name":"莒光安居","city":"新北市","status":"完工","district":"新北市中和區","address":"","units":"296","lat":"25.002257","lng":"121.471041","url":"https://sh.hurc.org.tw/F/F-235-010","source":"中央"},{"name":"崇德好室","city":"新北市","status":"完工","district":"新北市汐止區","address":"","units":"186","lat":"25.070592","lng":"121.668160","url":"https://sh.hurc.org.tw/F/F-221-001","source":"中央"},{"name":"永福好室","city":"新北市","status":"完工","district":"新北市土城區","address":"","units":"167","lat":"24.959208","lng":"121.421637","url":"https://sh.hurc.org.tw/F/F-236-002","source":"中央"},{"name":"頂埔安居","city":"新北市","status":"完工","district":"新北市土城區","address":"","units":"256","lat":"24.957202","lng":"121.419972","url":"https://sh.hurc.org.tw/F/F-236-001","source":"中央"},{"name":"連城安居","city":"新北市","status":"完工","district":"新北市中和區","address":"","units":"370","lat":"24.995591","lng":"121.491940","url":"https://sh.hurc.org.tw/F/F-235-002","source":"中央"},{"name":"華江好室","city":"新北市","status":"規劃中","district":"新北市板橋區","address":"","units":"","lat":"25.032050","lng":"121.464833","url":"https://sh.hurc.org.tw/F/F-220-001","source":"中央"},{"name":"貴和安居B","city":"新北市","status":"完工","district":"新北市泰山區","address":"","units":"688","lat":"25.037760","lng":"121.423129","url":"https://sh.hurc.org.tw/F/F-243-001","source":"中央"},{"name":"頂福安居A","city":"新北市","status":"完工","district":"新北市土城區","address":"","units":"813","lat":"24.954680","lng":"121.414310","url":"https://sh.hurc.org.tw/F/F-236-013","source":"中央"},{"name":"頂福安居B","city":"新北市","status":"完工","district":"新北市土城區","address":"","units":"481","lat":"24.954700","lng":"121.415810","url":"https://sh.hurc.org.tw/F/F-236-006","source":"中央"},{"name":"德穗安居","city":"新北市","status":"完工","district":"新北市中和區","address":"","units":"339","lat":"25.005531","lng":"121.471701","url":"https://sh.hurc.org.tw/F/F-235-004","source":"中央"},{"name":"仁義好室","city":"新北市","status":"完工","district":"新北市三重區","address":"","units":"130","lat":"25.078494","lng":"121.500610","url":"https://sh.hurc.org.tw/F/F-241-004","source":"中央"},{"name":"青山安居","city":"新北市","status":"規劃中","district":"新北市土城區","address":"","units":"","lat":"24.979427","lng":"121.463594","url":"https://sh.hurc.org.tw/F/F-236-008","source":"中央"},{"name":"富貴好室","city":"新北市","status":"完工","district":"新北市三重區","address":"","units":"142","lat":"25.091219","lng":"121.489456","url":"https://sh.hurc.org.tw/F/F-241-002","source":"中央"},{"name":"懷石好室","city":"新北市","status":"完工","district":"新北市板橋區","address":"","units":"92","lat":"25.030493","lng":"121.481343","url":"https://sh.hurc.org.tw/F/F-220-005","source":"中央"},{"name":"玫瑰好室","city":"新北市","status":"完工","district":"新北市板橋區","address":"","units":"120","lat":"25.027277","lng":"121.454114","url":"https://sh.hurc.org.tw/F/F-220-007","source":"中央"},{"name":"溪園安居","city":"新北市","status":"規劃中","district":"新北市新店區","address":"","units":"275","lat":"24.981152","lng":"121.523991","url":"https://sh.hurc.org.tw/F/F-231-012","source":"中央"},{"name":"保二安居","city":"新北市","status":"完工","district":"新北市中和區","address":"","units":"317","lat":"24.991722","lng":"121.514817","url":"https://sh.hurc.org.tw/F/F-235-001","source":"中央"},{"name":"稚匯好室","city":"新北市","status":"完工","district":"新北市板橋區","address":"","units":"111","lat":"25.035757","lng":"121.471749","url":"https://sh.hurc.org.tw/F/F-220-004","source":"中央"},{"name":"淡海安居","city":"新北市","status":"完工","district":"新北市淡水區","address":"","units":"1140","lat":"25.196031","lng":"121.435276","url":"https://sh.hurc.org.tw/F/F-251-001","source":"中央"},{"name":"樹德安居A","city":"新北市","status":"完工","district":"新北市樹林區","address":"","units":"236","lat":"24.989844","lng":"121.416387","url":"https://sh.hurc.org.tw/F/F-238-001","source":"中央"},{"name":"重新好室","city":"新北市","status":"興建中","district":"新北市三重區","address":"","units":"169","lat":"25.047766","lng":"121.487136","url":"https://sh.hurc.org.tw/F/F-241-001","source":"中央"},{"name":"五谷好室A","city":"新北市","status":"完工","district":"新北市三重區","address":"","units":"161","lat":"25.049697","lng":"121.476796","url":"https://sh.hurc.org.tw/F/F-241-003","source":"中央"},{"name":"安忠安居B","city":"新北市","status":"規劃中","district":"新北市新店區","address":"","units":"","lat":"24.957857","lng":"121.511126","url":"https://sh.hurc.org.tw/F/F-231-002","source":"中央"},{"name":"安忠安居A","city":"新北市","status":"規劃中","district":"新北市新店區","address":"","units":"","lat":"24.957221","lng":"121.510756","url":"https://sh.hurc.org.tw/F/F-231-001","source":"中央"},{"name":"樹德安居B","city":"新北市","status":"完工","district":"新北市樹林區","address":"","units":"342","lat":"24.989105","lng":"121.415977","url":"https://sh.hurc.org.tw/F/F-238-002","source":"中央"},{"name":"貴和安居A","city":"新北市","status":"完工","district":"新北市泰山區","address":"","units":"560","lat":"25.036896","lng":"121.422691","url":"https://sh.hurc.org.tw/F/F-243-008","source":"中央"},{"name":"五谷好室B","city":"新北市","status":"完工","district":"新北市三重區","address":"","units":"160","lat":"25.049602","lng":"121.476008","url":"https://sh.hurc.org.tw/F/F-241-005","source":"中央"},{"name":"安忠安居C","city":"新北市","status":"規劃中","district":"新北市新店區","address":"","units":"","lat":"24.958476","lng":"121.511631","url":"https://sh.hurc.org.tw/F/F-231-003","source":"中央"},{"name":"淡金安居","city":"新北市","status":"完工","district":"新北市淡水區","address":"","units":"620","lat":"25.188531","lng":"121.446246","url":"https://sh.hurc.org.tw/F/F-251-002","source":"中央"},{"name":"金和安居","city":"新北市","status":"規劃中","district":"新北市土城區","address":"","units":"","lat":"24.974260","lng":"121.450010","url":"https://sh.hurc.org.tw/F/F-236-007","source":"中央"},{"name":"深坑安居","city":"新北市","status":"興建中","district":"新北市深坑區","address":"","units":"240","lat":"25.000839","lng":"121.620438","url":"https://sh.hurc.org.tw/F/F-222-001","source":"中央"},{"name":"德光安居","city":"新北市","status":"興建中","district":"新北市中和區","address":"","units":"260","lat":"25.003944","lng":"121.471624","url":"https://sh.hurc.org.tw/F/F-235-003","source":"中央"},{"name":"樂利安居​","city":"新北市","status":"規劃中","district":"新北市土城區","address":"","units":"","lat":"24.986888","lng":"121.446636","url":"https://sh.hurc.org.tw/F/F-236-003","source":"中央"},{"name":"文仁安居","city":"新北市","status":"完工","district":"新北市林口區","address":"","units":"1066","lat":"25.074383","lng":"121.373014","url":"https://sh.hurc.org.tw/F/F-244-001","source":"中央"},{"name":"福城好室","city":"新北市","status":"完工","district":"新北市土城區","address":"","units":"88","lat":"24.955461","lng":"121.416676","url":"https://sh.hurc.org.tw/F/F-236-004","source":"中央"},{"name":"錦昌安居","city":"新北市","status":"規劃中","district":"新北市中和區","address":"","units":"","lat":"24.989137","lng":"121.492457","url":"https://sh.hurc.org.tw/F/F-235-005","source":"中央"},{"name":"清和好室","city":"新北市","status":"規劃中","district":"新北市土城區","address":"","units":"","lat":"24.976565","lng":"121.459180","url":"https://sh.hurc.org.tw/F/F-236-005","source":"中央"},{"name":"慈文安居","city":"桃園市","status":"完工","district":"桃園市桃園區","address":"","units":"288","lat":"25.006512","lng":"121.300324","url":"https://sh.hurc.org.tw/H/H-330-002","source":"中央"},{"name":"振興安居","city":"桃園市","status":"完工","district":"桃園市中壢區","address":"","units":"370","lat":"24.934351","lng":"121.234033","url":"https://sh.hurc.org.tw/H/H-320-003","source":"中央"},{"name":"湧光安居","city":"桃園市","status":"完工","district":"桃園市平鎮區","address":"","units":"237","lat":"24.896348","lng":"121.208082","url":"https://sh.hurc.org.tw/H/H-324-001","source":"中央"},{"name":"樂善安居","city":"桃園市","status":"完工","district":"桃園市龜山區","address":"","units":"790","lat":"25.044926","lng":"121.399111","url":"https://sh.hurc.org.tw/H/H-333-001","source":"中央"},{"name":"過嶺安居","city":"桃園市","status":"完工","district":"桃園市中壢區","address":"","units":"220","lat":"24.961860","lng":"121.162910","url":"https://sh.hurc.org.tw/H/H-320-005","source":"中央"},{"name":"福安安居A","city":"桃園市","status":"完工","district":"桃園市桃園區","address":"","units":"448","lat":"24.985783","lng":"121.312431","url":"https://sh.hurc.org.tw/H/H-330-003","source":"中央"},{"name":"埔心安居B","city":"桃園市","status":"興建中","district":"桃園市楊梅區","address":"","units":"312","lat":"24.913753","lng":"121.184868","url":"https://sh.hurc.org.tw/H/H-326-002","source":"中央"},{"name":"太武安居","city":"桃園市","status":"完工","district":"桃園市大溪區","address":"","units":"486","lat":"24.903148","lng":"121.281584","url":"https://sh.hurc.org.tw/H/H-335-001","source":"中央"},{"name":"埔心安居A","city":"桃園市","status":"完工","district":"桃園市楊梅區","address":"","units":"486","lat":"24.915102","lng":"121.185391","url":"https://sh.hurc.org.tw/H/H-326-001","source":"中央"},{"name":"大華安居A","city":"桃園市","status":"完工","district":"桃園市蘆竹區","address":"","units":"144","lat":"25.038128","lng":"121.253469","url":"https://sh.hurc.org.tw/H/H-338-001","source":"中央"},{"name":"龍岡好室","city":"桃園市","status":"完工","district":"桃園市中壢區","address":"","units":"150","lat":"24.927431","lng":"121.243078","url":"https://sh.hurc.org.tw/H/H-320-001","source":"中央"},{"name":"日光安居","city":"桃園市","status":"興建中","district":"桃園市桃園區","address":"","units":"298","lat":"25.007348","lng":"121.309160","url":"https://sh.hurc.org.tw/H/H-330-001","source":"中央"},{"name":"上林好室","city":"桃園市","status":"完工","district":"桃園市龍潭區","address":"","units":"140","lat":"24.860964","lng":"121.211698","url":"https://sh.hurc.org.tw/H/H-325-001","source":"中央"},{"name":"龍安安居","city":"桃園市","status":"完工","district":"桃園市中壢區","address":"","units":"409","lat":"24.934302","lng":"121.259160","url":"https://sh.hurc.org.tw/H/H-320-002","source":"中央"},{"name":"富台安居","city":"桃園市","status":"興建中","district":"桃園市中壢區","address":"","units":"310","lat":"24.937791","lng":"121.254046","url":"https://sh.hurc.org.tw/H/H-320-004","source":"中央"},{"name":"龍慈好室","city":"桃園市","status":"規劃中","district":"桃園市中壢區","address":"","units":"","lat":"24.935529","lng":"121.245140","url":"https://sh.hurc.org.tw/H/H-320-006","source":"中央"},{"name":"興仁安居","city":"桃園市","status":"規劃中","district":"桃園市中壢區","address":"","units":"","lat":"24.965514","lng":"121.264812","url":"https://sh.hurc.org.tw/H/H-320-007","source":"中央"},{"name":"白鷺安居","city":"桃園市","status":"興建中","district":"桃園市八德區","address":"","units":"933","lat":"24.959840","lng":"121.264643","url":"https://sh.hurc.org.tw/H/H-334-001","source":"中央"},{"name":"宏竹好室A","city":"桃園市","status":"規劃中","district":"桃園市蘆竹區","address":"","units":"","lat":"25.035134","lng":"121.252088","url":"https://sh.hurc.org.tw/H/H-338-002","source":"中央"},{"name":"宏竹好室B","city":"桃園市","status":"規劃中","district":"桃園市蘆竹區","address":"","units":"","lat":"25.037309","lng":"121.250879","url":"https://sh.hurc.org.tw/H/H-338-003","source":"中央"},{"name":"埔心安居C","city":"桃園市","status":"興建中","district":"桃園市楊梅區","address":"","units":"200","lat":"24.912464","lng":"121.186200","url":"https://sh.hurc.org.tw/H/H-326-003","source":"中央"},{"name":"大平安居","city":"桃園市","status":"興建中","district":"桃園市楊梅區","address":"","units":"215","lat":"24.906318","lng":"121.132111","url":"https://sh.hurc.org.tw/H/H-326-004","source":"中央"},{"name":"瑞祥安居","city":"桃園市","status":"興建中","district":"桃園市八德區","address":"","units":"210","lat":"24.929938","lng":"121.300338","url":"https://sh.hurc.org.tw/H/H-334-002","source":"中央"},{"name":"大華安居B","city":"桃園市","status":"完工","district":"桃園市蘆竹區","address":"","units":"83","lat":"25.038450","lng":"121.253810","url":"https://sh.hurc.org.tw/H/H-338-004","source":"中央"},{"name":"樂捷安居","city":"桃園市","status":"規劃中","district":"桃園市龜山區","address":"","units":"","lat":"25.048661","lng":"121.393069","url":"https://sh.hurc.org.tw/H/H-333-002","source":"中央"},{"name":"頭家安居","city":"台中市","status":"完工","district":"臺中市潭子區","address":"","units":"490","lat":"24.195800","lng":"120.699327","url":"https://sh.hurc.org.tw/B/B-427-002","source":"中央"},{"name":"明秀好室","city":"台中市","status":"興建中","district":"臺中市沙鹿區","address":"","units":"115","lat":"24.199031","lng":"120.574335","url":"https://sh.hurc.org.tw/B/B-433-001","source":"中央"},{"name":"豐興安居","city":"台中市","status":"規劃中","district":"臺中市潭子區","address":"","units":"","lat":"24.201245","lng":"120.722816","url":"https://sh.hurc.org.tw/B/B-427-001","source":"中央"},{"name":"寶文好室","city":"台中市","status":"規劃中","district":"臺中市南屯區","address":"","units":"","lat":"24.147782","lng":"120.608296","url":"https://sh.hurc.org.tw/B/B-408-006","source":"中央"},{"name":"國豐安居A","city":"台中市","status":"完工","district":"臺中市北屯區","address":"","units":"220","lat":"24.161415","lng":"120.696720","url":"https://sh.hurc.org.tw/B/B-406-004","source":"中央"},{"name":"國豐安居C","city":"台中市","status":"規劃中","district":"臺中市北屯區","address":"","units":"","lat":"24.162213","lng":"120.694399","url":"https://sh.hurc.org.tw/B/B-406-007","source":"中央"},{"name":"國豐安居B","city":"台中市","status":"規劃中","district":"臺中市北屯區","address":"","units":"","lat":"24.161763","lng":"120.695722","url":"https://sh.hurc.org.tw/B/B-406-006","source":"中央"},{"name":"惠民安居","city":"台中市","status":"完工","district":"臺中市西屯區","address":"","units":"210","lat":"24.168444","lng":"120.648800","url":"https://sh.hurc.org.tw/B/B-407-003","source":"中央"},{"name":"龍鎮好室A","city":"台中市","status":"規劃中","district":"臺中市南屯區","address":"","units":"","lat":"24.132428","lng":"120.630358","url":"https://sh.hurc.org.tw/B/B-408-004","source":"中央"},{"name":"松竹好室","city":"台中市","status":"完工","district":"臺中市北屯區","address":"","units":"113","lat":"24.174907","lng":"120.702239","url":"https://sh.hurc.org.tw/B/B-406-002","source":"中央"},{"name":"龍鎮好室B","city":"台中市","status":"規劃中","district":"臺中市南屯區","address":"","units":"","lat":"24.129797","lng":"120.632851","url":"https://sh.hurc.org.tw/B/B-408-005","source":"中央"},{"name":"榮泉安居","city":"台中市","status":"完工","district":"臺中市烏日區","address":"","units":"206","lat":"24.110538","lng":"120.591801","url":"https://sh.hurc.org.tw/B/B-414-001","source":"中央"},{"name":"廍子安居","city":"台中市","status":"完工","district":"臺中市北屯區","address":"","units":"1430","lat":"24.168352","lng":"120.726748","url":"https://sh.hurc.org.tw/B/B-406-003","source":"中央"},{"name":"吉峰安居","city":"台中市","status":"完工","district":"臺中市霧峰區","address":"","units":"534","lat":"24.077210","lng":"120.698840","url":"https://sh.hurc.org.tw/B/B-413-001","source":"中央"},{"name":"春社安居A","city":"台中市","status":"完工","district":"臺中市南屯區","address":"","units":"402","lat":"24.140878","lng":"120.612384","url":"https://sh.hurc.org.tw/B/B-408-001","source":"中央"},{"name":"春社安居B","city":"台中市","status":"完工","district":"臺中市南屯區","address":"","units":"392","lat":"24.140778","lng":"120.612959","url":"https://sh.hurc.org.tw/B/B-408-002","source":"中央"},{"name":"石平好室B","city":"台中市","status":"興建中","district":"臺中市西屯區","address":"","units":"81","lat":"24.179369","lng":"120.664097","url":"https://sh.hurc.org.tw/B/B-407-002","source":"中央"},{"name":"新平好室","city":"台中市","status":"完工","district":"臺中市北屯區","address":"","units":"154","lat":"24.183463","lng":"120.660711","url":"https://sh.hurc.org.tw/B/B-406-005","source":"中央"},{"name":"竹興好室","city":"台中市","status":"規劃中","district":"臺中市北屯區","address":"","units":"","lat":"24.173306","lng":"120.704125","url":"https://sh.hurc.org.tw/B/B-406-008","source":"中央"},{"name":"東光好室","city":"台中市","status":"完工","district":"臺中市北屯區","address":"","units":"122","lat":"24.172383","lng":"120.703963","url":"https://sh.hurc.org.tw/B/B-406-001","source":"中央"},{"name":"石平好室A","city":"台中市","status":"興建中","district":"臺中市西屯區","address":"","units":"160","lat":"24.179721","lng":"120.663649","url":"https://sh.hurc.org.tw/B/B-407-001","source":"中央"},{"name":"永富好室","city":"台中市","status":"完工","district":"臺中市太平區","address":"","units":"160","lat":"24.120203","lng":"120.716867","url":"https://sh.hurc.org.tw/B/B-411-001","source":"中央"},{"name":"明新安居","city":"台中市","status":"完工","district":"臺中市北區","address":"","units":"292","lat":"24.163974","lng":"120.673236","url":"https://sh.hurc.org.tw/B/B-404-001","source":"中央"},{"name":"新市安居","city":"台南市","status":"完工","district":"臺南市新市區","address":"","units":"670","lat":"23.081058","lng":"120.288157","url":"https://sh.hurc.org.tw/D/D-744-003","source":"中央"},{"name":"裕忠安居","city":"台南市","status":"完工","district":"臺南市仁德區","address":"","units":"611","lat":"22.976189","lng":"120.240865","url":"https://sh.hurc.org.tw/D/D-717-001","source":"中央"},{"name":"鹽行安居A","city":"台南市","status":"規劃中","district":"臺南市永康區","address":"","units":"","lat":"23.047310","lng":"120.248762","url":"https://sh.hurc.org.tw/D/D-710-004","source":"中央"},{"name":"和順安居","city":"台南市","status":"完工","district":"臺南市安南區","address":"","units":"1703","lat":"23.065863","lng":"120.236917","url":"https://sh.hurc.org.tw/D/D-709-001","source":"中央"},{"name":"平實安居D","city":"台南市","status":"興建中","district":"臺南市東區","address":"","units":"325","lat":"22.991271","lng":"120.236787","url":"https://sh.hurc.org.tw/D/D-300-004","source":"中央"},{"name":"新都安居B","city":"台南市","status":"完工","district":"臺南市東區","address":"","units":"611","lat":"22.962559","lng":"120.226013","url":"https://sh.hurc.org.tw/D/D-300-005","source":"中央"},{"name":"平實安居A","city":"台南市","status":"興建中","district":"臺南市東區","address":"","units":"138","lat":"22.993898","lng":"120.237914","url":"https://sh.hurc.org.tw/D/D-300-001","source":"中央"},{"name":"正強安居","city":"台南市","status":"完工","district":"臺南市永康區","address":"","units":"464","lat":"23.024158","lng":"120.251523","url":"https://sh.hurc.org.tw/D/D-710-003","source":"中央"},{"name":"東橋安居","city":"台南市","status":"完工","district":"臺南市永康區","address":"","units":"218","lat":"23.021190","lng":"120.233560","url":"https://sh.hurc.org.tw/D/D-710-001","source":"中央"},{"name":"開南安居B","city":"台南市","status":"完工","district":"臺南市南區","address":"","units":"150","lat":"22.966437","lng":"120.184240","url":"https://sh.hurc.org.tw/D/D-402-003","source":"中央"},{"name":"新都安居A","city":"台南市","status":"完工","district":"臺南市東區","address":"","units":"621","lat":"22.961988","lng":"120.226016","url":"https://sh.hurc.org.tw/D/D-701-001","source":"中央"},{"name":"開南安居A","city":"台南市","status":"完工","district":"臺南市南區","address":"","units":"150","lat":"22.966437","lng":"120.184916","url":"https://sh.hurc.org.tw/D/D-402-002","source":"中央"},{"name":"億載安居","city":"台南市","status":"完工","district":"臺南市安平區","address":"","units":"537","lat":"22.988784","lng":"120.164878","url":"https://sh.hurc.org.tw/D/D-708-001","source":"中央"},{"name":"長勝安居B","city":"台南市","status":"規劃中","district":"臺南市新營區","address":"","units":"","lat":"23.299847","lng":"120.305976","url":"https://sh.hurc.org.tw/D/D-730-002","source":"中央"},{"name":"武東好室","city":"台南市","status":"興建中","district":"臺南市歸仁區","address":"","units":"193","lat":"22.925040","lng":"120.276876","url":"https://sh.hurc.org.tw/D/D-711-002","source":"中央"},{"name":"六安好室","city":"台南市","status":"興建中","district":"臺南市佳里區","address":"","units":"165","lat":"23.170390","lng":"120.179430","url":"https://sh.hurc.org.tw/D/D-722-001","source":"中央"},{"name":"平實安居C","city":"台南市","status":"興建中","district":"臺南市東區","address":"","units":"348","lat":"22.991286","lng":"120.235255","url":"https://sh.hurc.org.tw/D/D-300-003","source":"中央"},{"name":"長勝安居A","city":"台南市","status":"完工","district":"臺南市新營區","address":"","units":"140","lat":"23.299415","lng":"120.302127","url":"https://sh.hurc.org.tw/D/D-730-001","source":"中央"},{"name":"鯤鯓安居","city":"台南市","status":"完工","district":"臺南市南區","address":"","units":"665","lat":"22.961270","lng":"120.182974","url":"https://sh.hurc.org.tw/D/D-402-001","source":"中央"},{"name":"橋北安居","city":"台南市","status":"完工","district":"臺南市永康區","address":"","units":"240","lat":"23.018495","lng":"120.238453","url":"https://sh.hurc.org.tw/D/D-710-002","source":"中央"},{"name":"沙崙安居","city":"台南市","status":"興建中","district":"臺南市歸仁區","address":"","units":"580","lat":"22.932620","lng":"120.289600","url":"https://sh.hurc.org.tw/D/D-711-001","source":"中央"},{"name":"平實安居B","city":"台南市","status":"興建中","district":"臺南市東區","address":"","units":"552","lat":"22.991955","lng":"120.236586","url":"https://sh.hurc.org.tw/D/D-300-002","source":"中央"},{"name":"鹽行安居B","city":"台南市","status":"規劃中","district":"臺南市永康區","address":"","units":"","lat":"23.048711","lng":"120.248375","url":"https://sh.hurc.org.tw/D/D-710-005","source":"中央"},{"name":"福山安居","city":"高雄市","status":"完工","district":"高雄市左營區","address":"","units":"220","lat":"22.688910","lng":"120.317031","url":"https://sh.hurc.org.tw/E/E-813-001","source":"中央"},{"name":"鳳誠安居C","city":"高雄市","status":"規劃中","district":"高雄市鳳山區","address":"","units":"","lat":"22.644918","lng":"120.365715","url":"https://sh.hurc.org.tw/E/E-830-010","source":"中央"},{"name":"永清安居A","city":"高雄市","status":"完工","district":"高雄市左營區","address":"","units":"798","lat":"22.694979","lng":"120.299292","url":"https://sh.hurc.org.tw/E/E-813-002","source":"中央"},{"name":"興邦安居B","city":"高雄市","status":"完工","district":"高雄市前鎮區","address":"","units":"960","lat":"22.593831","lng":"120.321197","url":"https://sh.hurc.org.tw/E/E-806-003","source":"中央"},{"name":"本和安居","city":"高雄市","status":"完工","district":"高雄市三民區","address":"","units":"245","lat":"22.657812","lng":"120.323820","url":"https://sh.hurc.org.tw/E/E-807-001","source":"中央"},{"name":"七賢安居","city":"高雄市","status":"興建中","district":"高雄市前金區","address":"","units":"606","lat":"22.631713","lng":"120.288584","url":"https://sh.hurc.org.tw/E/E-801-001","source":"中央"},{"name":"山明安居","city":"高雄市","status":"完工","district":"高雄市小港區","address":"","units":"258","lat":"22.559491","lng":"120.369788","url":"https://sh.hurc.org.tw/E/E-812-002","source":"中央"},{"name":"新盛好室","city":"高雄市","status":"完工","district":"高雄市前金區","address":"","units":"187","lat":"22.631935","lng":"120.296850","url":"https://sh.hurc.org.tw/E/E-801-002","source":"中央"},{"name":"海富安居","city":"高雄市","status":"完工","district":"高雄市左營區","address":"","units":"724","lat":"22.697642","lng":"120.287934","url":"https://sh.hurc.org.tw/E/E-813-004","source":"中央"},{"name":"永清安居B","city":"高雄市","status":"完工","district":"高雄市左營區","address":"","units":"402","lat":"22.694010","lng":"120.298430","url":"https://sh.hurc.org.tw/E/E-813-005","source":"中央"},{"name":"中都好室","city":"高雄市","status":"規劃中","district":"高雄市三民區","address":"","units":"","lat":"22.643996","lng":"120.287410","url":"https://sh.hurc.org.tw/E/E-807-002","source":"中央"},{"name":"中民安居","city":"高雄市","status":"完工","district":"高雄市鳳山區","address":"","units":"620","lat":"22.604359","lng":"120.351459","url":"https://sh.hurc.org.tw/E/E-830-005","source":"中央"},{"name":"水秀安居","city":"高雄市","status":"完工","district":"高雄市小港區","address":"","units":"297","lat":"22.560236","lng":"120.368579","url":"https://sh.hurc.org.tw/E/E-812-001","source":"中央"},{"name":"福清安居","city":"高雄市","status":"興建中","district":"高雄市仁武區","address":"","units":"1220","lat":"22.705539","lng":"120.354450","url":"https://sh.hurc.org.tw/E/E-814-002","source":"中央"},{"name":"橋新安居B","city":"高雄市","status":"完工","district":"高雄市橋頭區","address":"","units":"505","lat":"22.742137","lng":"120.305675","url":"https://sh.hurc.org.tw/E/E-825-002","source":"中央"},{"name":"五常安居","city":"高雄市","status":"規劃中","district":"高雄市楠梓區","address":"","units":"","lat":"22.734586","lng":"120.335678","url":"https://sh.hurc.org.tw/E/E-811-002","source":"中央"},{"name":"橋新安居C","city":"高雄市","status":"興建中","district":"高雄市橋頭區","address":"","units":"200","lat":"22.744440","lng":"120.307689","url":"https://sh.hurc.org.tw/E/E-825-003","source":"中央"},{"name":"鳳誠安居B","city":"高雄市","status":"規劃中","district":"高雄市鳳山區","address":"","units":"","lat":"22.643929","lng":"120.366474","url":"https://sh.hurc.org.tw/E/E-830-006","source":"中央"},{"name":"鳳誠安居D","city":"高雄市","status":"規劃中","district":"高雄市鳳山區","address":"","units":"","lat":"22.644837","lng":"120.365210","url":"https://sh.hurc.org.tw/E/E-830-011","source":"中央"},{"name":"坪鳳安居","city":"高雄市","status":"規劃中","district":"高雄市小港區","address":"","units":"","lat":"22.554868","lng":"120.380955","url":"https://sh.hurc.org.tw/E/E-812-003","source":"中央"},{"name":"清豐安居","city":"高雄市","status":"完工","district":"高雄市楠梓區","address":"","units":"1594","lat":"22.743494","lng":"120.325606","url":"https://sh.hurc.org.tw/E/E-811-001","source":"中央"},{"name":"仁武安居","city":"高雄市","status":"完工","district":"高雄市仁武區","address":"","units":"340","lat":"22.706180","lng":"120.344783","url":"https://sh.hurc.org.tw/E/E-814-001","source":"中央"},{"name":"海景安居C","city":"高雄市","status":"完工","district":"高雄市左營區","address":"","units":"398","lat":"22.695910","lng":"120.287113","url":"https://sh.hurc.org.tw/E/E-813-007","source":"中央"},{"name":"海景安居A","city":"高雄市","status":"完工","district":"高雄市左營區","address":"","units":"314","lat":"22.695826","lng":"120.287929","url":"https://sh.hurc.org.tw/E/E-813-008","source":"中央"},{"name":"海景安居B","city":"高雄市","status":"完工","district":"高雄市左營區","address":"","units":"282","lat":"22.695262","lng":"120.287950","url":"https://sh.hurc.org.tw/E/E-813-006","source":"中央"},{"name":"勝利安居A","city":"高雄市","status":"完工","district":"高雄市鳳山區","address":"","units":"1865","lat":"22.634196","lng":"120.373175","url":"https://sh.hurc.org.tw/E/E-830-003","source":"中央"},{"name":"勝利安居C","city":"高雄市","status":"興建中","district":"高雄市鳳山區","address":"","units":"1150","lat":"22.634433","lng":"120.375327","url":"https://sh.hurc.org.tw/E/E-830-008","source":"中央"},{"name":"勝利安居B","city":"高雄市","status":"興建中","district":"高雄市鳳山區","address":"","units":"1432","lat":"22.633026","lng":"120.373105","url":"https://sh.hurc.org.tw/E/E-830-007","source":"中央"},{"name":"屏山安居","city":"高雄市","status":"規劃中","district":"高雄市左營區","address":"","units":"","lat":"22.691725","lng":"120.298544","url":"https://sh.hurc.org.tw/E/E-813-009","source":"中央"},{"name":"永清安居C","city":"高雄市","status":"完工","district":"高雄市左營區","address":"","units":"442","lat":"22.693280","lng":"120.298399","url":"https://sh.hurc.org.tw/E/E-813-010","source":"中央"},{"name":"崇實安居","city":"高雄市","status":"完工","district":"高雄市左營區","address":"","units":"859","lat":"22.680760","lng":"120.283278","url":"https://sh.hurc.org.tw/E/E-813-003","source":"中央"},{"name":"勝利安居D","city":"高雄市","status":"興建中","district":"高雄市鳳山區","address":"","units":"415","lat":"22.632682","lng":"120.371236","url":"https://sh.hurc.org.tw/E/E-830-009","source":"中央"},{"name":"美都安居","city":"高雄市","status":"完工","district":"高雄市三民區","address":"","units":"325","lat":"22.645333","lng":"120.289444","url":"https://sh.hurc.org.tw/E/E-807-005","source":"中央"},{"name":"鳳誠安居A","city":"高雄市","status":"完工","district":"高雄市鳳山區","address":"","units":"320","lat":"22.644334","lng":"120.366231","url":"https://sh.hurc.org.tw/E/E-830-001","source":"中央"},{"name":"鳳翔安居","city":"高雄市","status":"完工","district":"高雄市鳳山區","address":"","units":"440","lat":"22.621182","lng":"120.377642","url":"https://sh.hurc.org.tw/E/E-830-004","source":"中央"},{"name":"鳳松安居","city":"高雄市","status":"完工","district":"高雄市鳳山區","address":"","units":"411","lat":"22.642733","lng":"120.364892","url":"https://sh.hurc.org.tw/E/E-830-002","source":"中央"},{"name":"明仁好室","city":"高雄市","status":"完工","district":"高雄市三民區","address":"","units":"139","lat":"22.661250","lng":"120.315500","url":"https://sh.hurc.org.tw/E/E-807-006","source":"中央"},{"name":"橋新安居A","city":"高雄市","status":"興建中","district":"高雄市橋頭區","address":"","units":"286","lat":"22.743081","lng":"120.306157","url":"https://sh.hurc.org.tw/E/E-825-001","source":"中央"},{"name":"草衙安居","city":"高雄市","status":"完工","district":"高雄市前鎮區","address":"","units":"238","lat":"22.570695","lng":"120.321340","url":"https://sh.hurc.org.tw/E/E-806-001","source":"中央"},{"name":"梧州好室","city":"高雄市","status":"完工","district":"高雄市前鎮區","address":"","units":"99","lat":"22.614276","lng":"120.315826","url":"https://sh.hurc.org.tw/E/E-806-004","source":"中央"},{"name":"興邦安居A","city":"高雄市","status":"完工","district":"高雄市前鎮區","address":"","units":"663","lat":"22.593395","lng":"120.321175","url":"https://sh.hurc.org.tw/E/E-806-002","source":"中央"},{"name":"光明安居","city":"基隆市","status":"完工","district":"基隆市七堵區","address":"","units":"449","lat":"25.099238","lng":"121.718322","url":"https://sh.hurc.org.tw/C/C-206-001","source":"中央"},{"name":"正明安居","city":"基隆市","status":"規劃中","district":"基隆市七堵區","address":"","units":"","lat":"25.093922","lng":"121.711163","url":"https://sh.hurc.org.tw/C/C-206-002","source":"中央"},{"name":"中雅安居","city":"新竹市","status":"完工","district":"新竹市北區","address":"","units":"638","lat":"24.804544","lng":"120.953971","url":"https://sh.hurc.org.tw/O/O-300-001","source":"中央"},{"name":"東大安居","city":"新竹市","status":"規劃中","district":"新竹市北區","address":"","units":"","lat":"24.821475","lng":"120.961438","url":"https://sh.hurc.org.tw/O/O-300-004","source":"中央"},{"name":"建功安居","city":"新竹市","status":"完工","district":"新竹市東區","address":"","units":"743","lat":"24.797104","lng":"121.003814","url":"https://sh.hurc.org.tw/O/O-300-002","source":"中央"},{"name":"金城安居","city":"新竹市","status":"興建中","district":"新竹市東區","address":"","units":"837","lat":"24.793190","lng":"121.003095","url":"https://sh.hurc.org.tw/O/O-300-003","source":"中央"},{"name":"新湖好室","city":"新竹縣","status":"完工","district":"新竹縣湖口鄉","address":"","units":"132","lat":"24.906371","lng":"121.048515","url":"https://sh.hurc.org.tw/J/J-303-003","source":"中央"},{"name":"信勢安居","city":"新竹縣","status":"規劃中","district":"新竹縣湖口鄉","address":"","units":"","lat":"24.904124","lng":"121.043349","url":"https://sh.hurc.org.tw/J/J-303-001","source":"中央"},{"name":"竹東安居","city":"新竹縣","status":"規劃中","district":"新竹縣竹東鎮","address":"","units":"","lat":"24.736499","lng":"121.094578","url":"https://sh.hurc.org.tw/J/J-310-002","source":"中央"},{"name":"倉前安居","city":"宜蘭縣","status":"完工","district":"宜蘭縣羅東鎮","address":"","units":"393","lat":"24.679546","lng":"121.772583","url":"https://sh.hurc.org.tw/G/G-265-001","source":"中央"},{"name":"大福好室","city":"宜蘭縣","status":"規劃中","district":"宜蘭縣宜蘭市","address":"","units":"","lat":"24.767713","lng":"121.756740","url":"https://sh.hurc.org.tw/G/G-260-002","source":"中央"},{"name":"坤門安居","city":"宜蘭縣","status":"完工","district":"宜蘭縣宜蘭市","address":"","units":"417","lat":"24.756219","lng":"121.750608","url":"https://sh.hurc.org.tw/G/G-260-001","source":"中央"},{"name":"啟賢安居","city":"苗栗縣","status":"興建中","district":"苗栗縣苗栗市","address":"","units":"257","lat":"24.573023","lng":"120.829097","url":"https://sh.hurc.org.tw/K/K-360-002","source":"中央"},{"name":"明駝好室","city":"苗栗縣","status":"完工","district":"苗栗縣苗栗市","address":"","units":"107","lat":"24.544604","lng":"120.816185","url":"https://sh.hurc.org.tw/K/K-360-001","source":"中央"},{"name":"公義好室","city":"苗栗縣","status":"規劃中","district":"苗栗縣竹南鎮","address":"","units":"","lat":"24.712289","lng":"120.904144","url":"https://sh.hurc.org.tw/K/K-350-001","source":"中央"},{"name":"學士安居","city":"彰化縣","status":"完工","district":"彰化縣彰化市","address":"","units":"275","lat":"24.081055","lng":"120.562277","url":"https://sh.hurc.org.tw/N/N-500-001","source":"中央"},{"name":"靜修好室A","city":"彰化縣","status":"完工","district":"彰化縣員林市","address":"","units":"64","lat":"23.962955","lng":"120.573410","url":"https://sh.hurc.org.tw/N/N-510-001","source":"中央"},{"name":"二林好室","city":"彰化縣","status":"規劃中","district":"彰化縣二林鎮","address":"","units":"","lat":"23.905572","lng":"120.364340","url":"https://sh.hurc.org.tw/N/N-526-001","source":"中央"},{"name":"溪湖好室","city":"彰化縣","status":"興建中","district":"彰化縣溪湖鎮","address":"","units":"72","lat":"23.952479","lng":"120.477641","url":"https://sh.hurc.org.tw/N/N-514-001","source":"中央"},{"name":"南興好室","city":"彰化縣","status":"規劃中","district":"彰化縣員林市","address":"","units":"","lat":"23.967205","lng":"120.560572","url":"https://sh.hurc.org.tw/N/N-510-003","source":"中央"},{"name":"靜修好室B","city":"彰化縣","status":"完工","district":"彰化縣員林市","address":"","units":"117","lat":"23.962655","lng":"120.573461","url":"https://sh.hurc.org.tw/N/N-510-002","source":"中央"},{"name":"東昇安居","city":"彰化縣","status":"規劃中","district":"彰化縣鹿港鎮","address":"","units":"","lat":"24.054969","lng":"120.462234","url":"https://sh.hurc.org.tw/N/N-505-001","source":"中央"},{"name":"德美好室","city":"彰化縣","status":"完工","district":"彰化縣和美鎮","address":"","units":"101","lat":"24.116098","lng":"120.501167","url":"https://sh.hurc.org.tw/N/N-508-001","source":"中央"},{"name":"公誠安居","city":"南投縣","status":"完工","district":"南投縣埔里鎮","address":"","units":"260","lat":"23.971182","lng":"120.962268","url":"https://sh.hurc.org.tw/M/M-545-001","source":"中央"},{"name":"竹山好室","city":"南投縣","status":"完工","district":"南投縣竹山鎮","address":"","units":"172","lat":"23.748666","lng":"120.680450","url":"https://sh.hurc.org.tw/M/M-557-001","source":"中央"},{"name":"北安安居","city":"南投縣","status":"規劃中","district":"南投縣埔里鎮","address":"","units":"","lat":"23.969976","lng":"120.972012","url":"https://sh.hurc.org.tw/M/M-545-002","source":"中央"},{"name":"漳和安居","city":"南投縣","status":"興建中","district":"南投縣南投市","address":"","units":"279","lat":"23.912049","lng":"120.679427","url":"https://sh.hurc.org.tw/M/M-540-001","source":"中央"},{"name":"東仁安居","city":"雲林縣","status":"完工","district":"雲林縣虎尾鎮","address":"","units":"400","lat":"23.710273","lng":"120.444530","url":"https://sh.hurc.org.tw/P/P-632-001","source":"中央"},{"name":"斗六好室","city":"雲林縣","status":"完工","district":"雲林縣斗六市","address":"","units":"105","lat":"23.703770","lng":"120.541905","url":"https://sh.hurc.org.tw/P/P-640-001","source":"中央"},{"name":"福樂安居","city":"嘉義縣","status":"完工","district":"嘉義縣民雄鄉","address":"","units":"630","lat":"23.529431","lng":"120.448500","url":"https://sh.hurc.org.tw/Q/Q-621-001","source":"中央"},{"name":"朴子安居","city":"嘉義縣","status":"完工","district":"嘉義縣朴子市","address":"","units":"376","lat":"23.460331","lng":"120.287673","url":"https://sh.hurc.org.tw/Q/Q-613-001","source":"中央"},{"name":"頭橋好室","city":"嘉義縣","status":"規劃中","district":"嘉義縣民雄鄉","address":"","units":"","lat":"23.521243","lng":"120.439737","url":"https://sh.hurc.org.tw/Q/Q-621-002","source":"中央"},{"name":"友忠好室","city":"嘉義市","status":"完工","district":"嘉義市西區","address":"","units":"144","lat":"23.483595","lng":"120.439905","url":"https://sh.hurc.org.tw/I/I-600-002","source":"中央"},{"name":"安寮好室","city":"嘉義市","status":"完工","district":"嘉義市東區","address":"","units":"141","lat":"23.467795","lng":"120.454803","url":"https://sh.hurc.org.tw/I/I-300-001","source":"中央"},{"name":"博愛安居","city":"嘉義市","status":"完工","district":"嘉義市西區","address":"","units":"206","lat":"23.478667","lng":"120.436764","url":"https://sh.hurc.org.tw/I/I-600-003","source":"中央"},{"name":"瑞屏安居","city":"屏東縣","status":"完工","district":"屏東縣屏東市","address":"","units":"520","lat":"22.662797","lng":"120.509999","url":"https://sh.hurc.org.tw/T/T-900-001","source":"中央"},{"name":"恆春好室","city":"屏東縣","status":"完工","district":"屏東縣恆春鎮","address":"","units":"85","lat":"22.005062","lng":"120.748563","url":"https://sh.hurc.org.tw/T/T-946-001","source":"中央"},{"name":"鶴聲好室","city":"屏東縣","status":"興建中","district":"屏東縣屏東市","address":"","units":"166","lat":"22.659637","lng":"120.474530","url":"https://sh.hurc.org.tw/T/T-900-002","source":"中央"},{"name":"永城好室","city":"屏東縣","status":"興建中","district":"屏東縣屏東市","address":"","units":"187","lat":"22.679334","lng":"120.487959","url":"https://sh.hurc.org.tw/T/T-900-003","source":"中央"},{"name":"光春好室","city":"屏東縣","status":"完工","district":"屏東縣潮州鎮","address":"","units":"172","lat":"22.540999","lng":"120.540775","url":"https://sh.hurc.org.tw/T/T-920-001","source":"中央"},{"name":"中美好室​","city":"花蓮縣","status":"完工","district":"花蓮縣花蓮市","address":"","units":"126","lat":"23.993862","lng":"121.624890","url":"https://sh.hurc.org.tw/U/U-970-002","source":"中央"},{"name":"民德好室","city":"花蓮縣","status":"規劃中","district":"花蓮縣花蓮市","address":"","units":"","lat":"23.982686","lng":"121.620019","url":"https://sh.hurc.org.tw/U/U-970-004","source":"中央"},{"name":"美崙安居","city":"花蓮縣","status":"完工","district":"花蓮縣花蓮市","address":"","units":"425","lat":"24.004793","lng":"121.621987","url":"https://sh.hurc.org.tw/U/U-970-001","source":"中央"},{"name":"仁禮安居","city":"花蓮縣","status":"規劃中","district":"花蓮縣吉安鄉","address":"","units":"","lat":"23.965741","lng":"121.590268","url":"https://sh.hurc.org.tw/U/U-973-003","source":"中央"},{"name":"榮正好室","city":"花蓮縣","status":"規劃中","district":"花蓮縣花蓮市","address":"","units":"","lat":"23.976764","lng":"121.593282","url":"https://sh.hurc.org.tw/U/U-970-003","source":"中央"},{"name":"南埔安居","city":"花蓮縣","status":"規劃中","district":"花蓮縣吉安鄉","address":"","units":"","lat":"23.956255","lng":"121.582938","url":"https://sh.hurc.org.tw/U/U-973-002","source":"中央"},{"name":"北昌安居","city":"花蓮縣","status":"完工","district":"花蓮縣吉安鄉","address":"","units":"371","lat":"23.987548","lng":"121.595345","url":"https://sh.hurc.org.tw/U/U-973-001","source":"中央"},{"name":"寶桑好室","city":"臺東縣","status":"完工","district":"臺東縣臺東市","address":"","units":"98","lat":"22.763376","lng":"121.152093","url":"https://sh.hurc.org.tw/V/V-950-001","source":"中央"},{"name":"海濱好室","city":"臺東縣","status":"完工","district":"臺東縣臺東市","address":"","units":"197","lat":"22.751441","lng":"121.156288","url":"https://sh.hurc.org.tw/V/V-950-002","source":"中央"},{"name":"仁和好室","city":"臺東縣","status":"完工","district":"臺東縣臺東市","address":"","units":"190","lat":"22.770025","lng":"121.135244","url":"https://sh.hurc.org.tw/V/V-950-003","source":"中央"},{"name":"文學好室","city":"澎湖縣","status":"完工","district":"澎湖縣馬公市","address":"","units":"78","lat":"23.568086","lng":"119.582640","url":"https://sh.hurc.org.tw/X/X-880-001","source":"中央"},{"name":"金湖安居","city":"金門縣","status":"興建中","district":"金門縣金湖鎮","address":"","units":"225","lat":"24.443420","lng":"118.377695","url":"https://sh.hurc.org.tw/W/W-891-001","source":"中央"},{"name":"北竿好室","city":"連江縣","status":"興建中","district":"連江縣北竿鄉","address":"","units":"61","lat":"26.225976","lng":"119.997096","url":"https://sh.hurc.org.tw/Z/Z-210-001","source":"中央"},{"name":"南竿好室","city":"連江縣","status":"規劃中","district":"連江縣南竿鄉","address":"","units":"","lat":"26.153164","lng":"119.923298","url":"https://sh.hurc.org.tw/Z/Z-209-001","source":"中央"}];
+const LAND_DATA=[{"項次":"1","縣市":"基隆市","行政區":"七堵區","段":"大華段","地號":"2105-4","土地面積":"0.0035","保留期限":"115.12.31","lat":"25.1143924","lng":"121.685341","source":"保留地","status":"保留中"},{"項次":"2","縣市":"基隆市","行政區":"信義區","段":"田寮段","地號":"243","土地面積":"1","保留期限":"115.12.31","lat":"25.1284336","lng":"121.7822278","source":"保留地","status":"保留中"},{"項次":"3","縣市":"基隆市","行政區":"信義區","段":"福祿段","地號":"499-22","土地面積":"0.21","保留期限":"持續保留","lat":"25.1284336","lng":"121.7822278","source":"保留地","status":"保留中"},{"項次":"4","縣市":"基隆市","行政區":"信義區","段":"福祿段","地號":"499-5","土地面積":"0.98","保留期限":"持續保留","lat":"25.1284336","lng":"121.7822278","source":"保留地","status":"保留中"},{"項次":"5","縣市":"臺北市","行政區":"士林區","段":"三玉二小段","地號":"719","土地面積":"0.29","保留期限":"115.12.31","lat":"25.1116014","lng":"121.532647","source":"保留地","status":"保留中"},{"項次":"6","縣市":"臺北市","行政區":"士林區","段":"芝山二小段","地號":"67-1","土地面積":"0.17","保留期限":"持續保留","lat":"25.1029453","lng":"121.5225201","source":"保留地","status":"保留中"},{"項次":"7","縣市":"臺北市","行政區":"中山區","段":"長安二小段","地號":"637-1","土地面積":"0.12","保留期限":"持續保留","lat":"25.048121","lng":"121.535459","source":"保留地","status":"保留中"},{"項次":"8","縣市":"臺北市","行政區":"中正區","段":"臨沂四小段","地號":"117","土地面積":"0.16","保留期限":"持續保留","lat":"25.0421407","lng":"121.5198716","source":"保留地","status":"保留中"},{"項次":"9","縣市":"臺北市","行政區":"中正區","段":"永昌三小段","地號":"492","土地面積":"0.16","保留期限":"持續保留","lat":"25.0421407","lng":"121.5198716","source":"保留地","status":"保留中"},{"項次":"10","縣市":"臺北市","行政區":"內湖區","段":"石潭四小段","地號":"315","土地面積":"0.54","保留期限":"115.12.31","lat":"25.0632906","lng":"121.5923908","source":"保留地","status":"保留中"},{"項次":"11","縣市":"臺北市","行政區":"內湖區","段":"康寧四小段","地號":"52","土地面積":"0.15","保留期限":"持續保留","lat":"25.0689422","lng":"121.5909027","source":"保留地","status":"保留中"},{"項次":"12","縣市":"臺北市","行政區":"文山區","段":"木柵一小段","地號":"1009","土地面積":"0.34","保留期限":"持續保留","lat":"24.99168","lng":"121.5711331","source":"保留地","status":"保留中"},{"項次":"13","縣市":"臺北市","行政區":"文山區","段":"華興一小段","地號":"447","土地面積":"0.02","保留期限":"115.12.31","lat":"24.9887396","lng":"121.5601762","source":"保留地","status":"保留中"},{"項次":"14","縣市":"臺北市","行政區":"文山區","段":"興隆三小段","地號":"818","土地面積":"1","保留期限":"115.12.31","lat":"24.9887396","lng":"121.5601762","source":"保留地","status":"保留中"},{"項次":"15","縣市":"臺北市","行政區":"文山區","段":"興隆三小段","地號":"821","土地面積":"1","保留期限":"115.12.31","lat":"24.9887396","lng":"121.5601762","source":"保留地","status":"保留中"},{"項次":"16","縣市":"臺北市","行政區":"北投區","段":"桃源三小段","地號":"182","土地面積":"0.01","保留期限":"115.12.31","lat":"25.1383282","lng":"121.4854817","source":"保留地","status":"保留中"},{"項次":"17","縣市":"臺北市","行政區":"北投區","段":"立農四小段","地號":"380","土地面積":"0.12","保留期限":"持續保留","lat":"25.120309","lng":"121.503543","source":"保留地","status":"保留中"},{"項次":"18","縣市":"臺北市","行政區":"北投區","段":"溫泉二小段","地號":"102","土地面積":"0.14","保留期限":"115.12.31","lat":"25.133891","lng":"121.5010051","source":"保留地","status":"保留中"},{"項次":"19","縣市":"臺北市","行政區":"信義區","段":"犁和一小段","地號":"144","土地面積":"0.09","保留期限":"持續保留","lat":"25.0409201","lng":"121.5720055","source":"保留地","status":"保留中"},{"項次":"20","縣市":"臺北市","行政區":"信義區","段":"祥和四小段","地號":"215","土地面積":"1","保留期限":"115.12.31","lat":"25.0409201","lng":"121.5720055","source":"保留地","status":"保留中"},{"項次":"21","縣市":"臺北市","行政區":"萬華區","段":"青年一小段","地號":"86-29","土地面積":"0.008","保留期限":"持續保留","lat":"25.0262857","lng":"121.4970294","source":"保留地","status":"保留中"},{"項次":"22","縣市":"臺北市","行政區":"文山區","段":"木柵三小段","地號":"284-6","土地面積":"0.26","保留期限":"持續保留","lat":"24.99168","lng":"121.5711331","source":"保留地","status":"保留中"},{"項次":"23","縣市":"臺北市","行政區":"士林區","段":"光華二小段","地號":"733","土地面積":"1","保留期限":"持續保留","lat":"25.083257","lng":"121.5102859","source":"保留地","status":"保留中"},{"項次":"24","縣市":"臺北市","行政區":"萬華區","段":"直興一小段","地號":"746","土地面積":"0.005","保留期限":"持續保留","lat":"25.0392718","lng":"121.5018324","source":"保留地","status":"保留中"},{"項次":"25","縣市":"臺北市","行政區":"文山區","段":"興安四小段","地號":"418","土地面積":"0.003","保留期限":"持續保留","lat":"24.9887396","lng":"121.5601762","source":"保留地","status":"保留中"},{"項次":"26","縣市":"臺北市","行政區":"大安區","段":"辛亥六小段","地號":"26-21","土地面積":"0.230","保留期限":"持續保留","lat":"25.0196697","lng":"121.5301612","source":"保留地","status":"保留中"},{"項次":"27","縣市":"新北市","行政區":"三重區","段":"永德段","地號":"910","土地面積":"1.34","保留期限":"持續保留","lat":"25.0726311","lng":"121.4881012","source":"保留地","status":"保留中"},{"項次":"28","縣市":"新北市","行政區":"三峽區","段":"民生段","地號":"255-2","土地面積":"0.14","保留期限":"115.12.31","lat":"24.9358605","lng":"121.3744903","source":"保留地","status":"保留中"},{"項次":"29","縣市":"新北市","行政區":"三峽區","段":"民生段","地號":"255","土地面積":"1","保留期限":"115.12.31","lat":"24.9358605","lng":"121.3744903","source":"保留地","status":"保留中"},{"項次":"30","縣市":"新北市","行政區":"土城區","段":"清水段","地號":"981","土地面積":"1","保留期限":"持續保留","lat":"24.983648","lng":"121.459242","source":"保留地","status":"保留中"},{"項次":"31","縣市":"新北市","行政區":"土城區","段":"清水段","地號":"981-1","土地面積":"0.000801","保留期限":"持續保留","lat":"24.983648","lng":"121.459242","source":"保留地","status":"保留中"},{"項次":"32","縣市":"新北市","行政區":"中和區","段":"盛昌段","地號":"704","土地面積":"1","保留期限":"持續保留","lat":"24.9893555","lng":"121.5102447","source":"保留地","status":"保留中"},{"項次":"33","縣市":"新北市","行政區":"中和區","段":"華新段","地號":"307","土地面積":"0.02","保留期限":"持續保留","lat":"24.9845917","lng":"121.506835","source":"保留地","status":"保留中"},{"項次":"34","縣市":"新北市","行政區":"中和區","段":"台貿段","地號":"344","土地面積":"0.15","保留期限":"115.12.31","lat":"24.996543","lng":"121.492332","source":"保留地","status":"保留中"},{"項次":"35","縣市":"新北市","行政區":"中和區","段":"員山段","地號":"900","土地面積":"1.44","保留期限":"115.12.31","lat":"25.0036485","lng":"121.4808765","source":"保留地","status":"保留中"},{"項次":"36","縣市":"新北市","行政區":"中和區","段":"民富段","地號":"697","土地面積":"1","保留期限":"115.12.31","lat":"24.9937657","lng":"121.4839518","source":"保留地","status":"保留中"},{"項次":"37","縣市":"新北市","行政區":"中和區","段":"華新段","地號":"302","土地面積":"0.33","保留期限":"持續保留","lat":"24.9845917","lng":"121.506835","source":"保留地","status":"保留中"},{"項次":"38","縣市":"新北市","行政區":"中和區","段":"大智段","地號":"749-2","土地面積":"0.10","保留期限":"115.12.31","lat":"24.9962178","lng":"121.4853103","source":"保留地","status":"保留中"},{"項次":"39","縣市":"新北市","行政區":"汐止區","段":"同新段","地號":"43","土地面積":"0.14","保留期限":"115.12.31","lat":"25.0677791","lng":"121.6602717","source":"保留地","status":"保留中"},{"項次":"40","縣市":"新北市","行政區":"汐止區","段":"白匏段","地號":"72","土地面積":"19.18","保留期限":"持續保留","lat":"25.0616059","lng":"121.6397184","source":"保留地","status":"保留中"},{"項次":"41","縣市":"新北市","行政區":"汐止區","段":"同新段","地號":"327","土地面積":"0.60","保留期限":"持續保留","lat":"25.0677791","lng":"121.6602717","source":"保留地","status":"保留中"},{"項次":"42","縣市":"新北市","行政區":"汐止區","段":"白匏段","地號":"107","土地面積":"1","保留期限":"115.12.31","lat":"25.0616059","lng":"121.6397184","source":"保留地","status":"保留中"},{"項次":"43","縣市":"新北市","行政區":"汐止區","段":"白匏段","地號":"88","土地面積":"1","保留期限":"115.12.31","lat":"25.0616059","lng":"121.6397184","source":"保留地","status":"保留中"},{"項次":"44","縣市":"新北市","行政區":"淡水區","段":"關渡段","地號":"534","土地面積":"0.08","保留期限":"115.12.31","lat":"25.1145769","lng":"121.4713265","source":"保留地","status":"保留中"},{"項次":"45","縣市":"新北市","行政區":"淡水區","段":"望高樓段","地號":"680","土地面積":"0.28","保留期限":"115.12.31","lat":"25.1771061","lng":"121.429607","source":"保留地","status":"保留中"},{"項次":"46","縣市":"新北市","行政區":"淡水區","段":"望高樓段","地號":"703","土地面積":"0.15","保留期限":"持續保留","lat":"25.1771061","lng":"121.429607","source":"保留地","status":"保留中"},{"項次":"47","縣市":"新北市","行政區":"新店區","段":"明德段","地號":"972","土地面積":"0.11","保留期限":"持續保留","lat":"24.978282","lng":"121.5394822","source":"保留地","status":"保留中"},{"項次":"48","縣市":"新北市","行政區":"新店區","段":"明德段","地號":"734-1","土地面積":"0.23","保留期限":"持續保留","lat":"24.978282","lng":"121.5394822","source":"保留地","status":"保留中"},{"項次":"49","縣市":"新北市","行政區":"新店區","段":"明德段","地號":"979","土地面積":"0.07","保留期限":"115.12.31","lat":"24.978282","lng":"121.5394822","source":"保留地","status":"保留中"},{"項次":"50","縣市":"新北市","行政區":"新店區","段":"明德段","地號":"714","土地面積":"0.24","保留期限":"持續保留","lat":"24.978282","lng":"121.5394822","source":"保留地","status":"保留中"},{"項次":"51","縣市":"新北市","行政區":"新店區","段":"明德段","地號":"724","土地面積":"0.09","保留期限":"115.12.31","lat":"24.978282","lng":"121.5394822","source":"保留地","status":"保留中"},{"項次":"52","縣市":"新北市","行政區":"新店區","段":"明德段","地號":"724-2","土地面積":"0.10","保留期限":"115.12.31","lat":"24.978282","lng":"121.5394822","source":"保留地","status":"保留中"},{"項次":"53","縣市":"新北市","行政區":"新店區","段":"明德段","地號":"737","土地面積":"1","保留期限":"持續保留","lat":"24.978282","lng":"121.5394822","source":"保留地","status":"保留中"},{"項次":"54","縣市":"新北市","行政區":"新店區","段":"民安段","地號":"46","土地面積":"0.000155","保留期限":"115.12.31","lat":"24.9670146","lng":"121.5177124","source":"保留地","status":"保留中"},{"項次":"55","縣市":"新北市","行政區":"新店區","段":"民安段","地號":"47","土地面積":"0.47","保留期限":"115.12.31","lat":"24.9670146","lng":"121.5177124","source":"保留地","status":"保留中"},{"項次":"56","縣市":"新北市","行政區":"新店區","段":"新和段","地號":"92","土地面積":"0.002505","保留期限":"115.12.31","lat":"24.9845977","lng":"121.517916","source":"保留地","status":"保留中"},{"項次":"57","縣市":"新北市","行政區":"新店區","段":"安和段","地號":"649-2","土地面積":"0.21","保留期限":"115.12.31","lat":"24.978282","lng":"121.5394822","source":"保留地","status":"保留中"},{"項次":"58","縣市":"新北市","行政區":"新店區","段":"民安段","地號":"325","土地面積":"1","保留期限":"115.12.31","lat":"24.9670146","lng":"121.5177124","source":"保留地","status":"保留中"},{"項次":"59","縣市":"新北市","行政區":"新店區","段":"安和段","地號":"654","土地面積":"1","保留期限":"115.12.31","lat":"24.978282","lng":"121.5394822","source":"保留地","status":"保留中"},{"項次":"60","縣市":"新北市","行政區":"新店區","段":"梅花湖段","地號":"528","土地面積":"0.05","保留期限":"115.12.31","lat":"24.978282","lng":"121.5394822","source":"保留地","status":"保留中"},{"項次":"61","縣市":"新北市","行政區":"新店區","段":"梅花湖段","地號":"572","土地面積":"1","保留期限":"114.12.31","lat":"24.978282","lng":"121.5394822","source":"保留地","status":"保留中"},{"項次":"62","縣市":"新北市","行政區":"新店區","段":"明德段","地號":"976-1","土地面積":"0.000833","保留期限":"115.12.31","lat":"24.978282","lng":"121.5394822","source":"保留地","status":"保留中"},{"項次":"63","縣市":"新北市","行政區":"新店區","段":"安德段","地號":"680","土地面積":"0.008741","保留期限":"持續保留","lat":"24.9628639","lng":"121.5129645","source":"保留地","status":"保留中"},{"項次":"64","縣市":"新北市","行政區":"新店區","段":"梅花湖段","地號":"449","土地面積":"0.80","保留期限":"115.12.31","lat":"24.978282","lng":"121.5394822","source":"保留地","status":"保留中"},{"項次":"65","縣市":"新北市","行政區":"新店區","段":"復興段","地號":"314","土地面積":"0.64","保留期限":"115.12.31","lat":"24.978282","lng":"121.5394822","source":"保留地","status":"保留中"},{"項次":"66","縣市":"新北市","行政區":"樹林區","段":"南園段","地號":"609","土地面積":"0.50","保留期限":"116.06.30","lat":"24.946418","lng":"121.384596","source":"保留地","status":"保留中"},{"項次":"67","縣市":"新北市","行政區":"淡水區","段":"望高樓段","地號":"609","土地面積":"0.26","保留期限":"115.12.31","lat":"25.1771061","lng":"121.429607","source":"保留地","status":"保留中"},{"項次":"68","縣市":"新北市","行政區":"林口區","段":"國宅段","地號":"19","土地面積":"4.33","保留期限":"115.12.31","lat":"25.0790108","lng":"121.3881378","source":"保留地","status":"保留中"},{"項次":"69","縣市":"新北市","行政區":"中和區","段":"景福段","地號":"910","土地面積":"0.001454","保留期限":"持續保留","lat":"24.9962178","lng":"121.4853103","source":"保留地","status":"保留中"},{"項次":"70","縣市":"新北市","行政區":"板橋區","段":"江翠段","地號":"190","土地面積":"1","保留期限":"115.12.31","lat":"25.0288632","lng":"121.4684592","source":"保留地","status":"保留中"},{"項次":"71","縣市":"新北市","行政區":"土城區","段":"明德段","地號":"346","土地面積":"1","保留期限":"持續保留","lat":"24.9839654","lng":"121.4453134","source":"保留地","status":"保留中"},{"項次":"72","縣市":"新北市","行政區":"新店區","段":"中央段","地號":"476-13","土地面積":"0.00252","保留期限":"持續保留","lat":"24.9752936","lng":"121.5278215","source":"保留地","status":"保留中"},{"項次":"73","縣市":"新北市","行政區":"林口區","段":"國宅段","地號":"37","土地面積":"1","保留期限":"115.12.31","lat":"25.0790108","lng":"121.3881378","source":"保留地","status":"保留中"},{"項次":"74","縣市":"桃園市","行政區":"中壢區","段":"平寮段","地號":"6","土地面積":"1","保留期限":"持續保留","lat":"24.9721514","lng":"121.2053963","source":"保留地","status":"保留中"},{"項次":"75","縣市":"桃園市","行政區":"中壢區","段":"仁和段","地號":"90-2","土地面積":"0.11","保留期限":"115.12.31","lat":"24.9497998","lng":"121.2231423","source":"保留地","status":"保留中"},{"項次":"76","縣市":"桃園市","行政區":"中壢區","段":"遠東段","地號":"117","土地面積":"1","保留期限":"持續保留","lat":"24.9721514","lng":"121.2053963","source":"保留地","status":"保留中"},{"項次":"77","縣市":"桃園市","行政區":"中壢區","段":"福德段","地號":"103","土地面積":"1","保留期限":"持續保留","lat":"24.9721514","lng":"121.2053963","source":"保留地","status":"保留中"},{"項次":"78","縣市":"桃園市","行政區":"八德區","段":"大華段","地號":"118-3","土地面積":"0.69","保留期限":"115.12.31","lat":"24.9469059","lng":"121.2912463","source":"保留地","status":"保留中"},{"項次":"79","縣市":"桃園市","行政區":"蘆竹區","段":"宏竹段","地號":"492","土地面積":"0.02","保留期限":"115.12.31","lat":"25.0416067","lng":"121.2554289","source":"保留地","status":"保留中"},{"項次":"80","縣市":"桃園市","行政區":"中壢區","段":"仁和段","地號":"101-2","土地面積":"0.69","保留期限":"115.12.31","lat":"24.9497998","lng":"121.2231423","source":"保留地","status":"保留中"},{"項次":"81","縣市":"桃園市","行政區":"八德區","段":"信勇段","地號":"1","土地面積":"1.62","保留期限":"115.12.31","lat":"24.9469059","lng":"121.2912463","source":"保留地","status":"保留中"},{"項次":"82","縣市":"新竹縣","行政區":"竹北市","段":"自強段","地號":"290","土地面積":"1","保留期限":"115.12.31","lat":"24.8185194","lng":"121.0231715","source":"保留地","status":"保留中"},{"項次":"83","縣市":"新竹縣","行政區":"竹北市","段":"自強段","地號":"311","土地面積":"1","保留期限":"115.12.31","lat":"24.8185194","lng":"121.0231715","source":"保留地","status":"保留中"},{"項次":"84","縣市":"新竹縣","行政區":"竹東鎮","段":"仁愛段","地號":"586","土地面積":"0.49","保留期限":"持續保留","lat":"24.733654","lng":"121.091","source":"保留地","status":"保留中"},{"項次":"85","縣市":"新竹縣","行政區":"竹東鎮","段":"竹東段","地號":"359-4","土地面積":"0.19","保留期限":"115.12.31","lat":"24.7369431","lng":"121.0891427","source":"保留地","status":"保留中"},{"項次":"86","縣市":"新竹縣","行政區":"湖口鄉","段":"力行段","地號":"495-1","土地面積":"0.000897","保留期限":"持續保留","lat":"24.8029793","lng":"120.9802421","source":"保留地","status":"保留中"},{"項次":"87","縣市":"新竹縣","行政區":"湖口鄉","段":"竹九段","地號":"17","土地面積":"4.24","保留期限":"115.12.31","lat":"24.8814458","lng":"121.0449768","source":"保留地","status":"保留中"},{"項次":"88","縣市":"新竹縣","行政區":"新埔鎮","段":"仰德段","地號":"1582","土地面積":"1.35","保留期限":"115.12.31","lat":"24.8319102","lng":"121.031007","source":"保留地","status":"保留中"},{"項次":"89","縣市":"新竹縣","行政區":"新埔鎮","段":"仰德段","地號":"1770","土地面積":"1","保留期限":"115.12.31","lat":"24.8319102","lng":"121.031007","source":"保留地","status":"保留中"},{"項次":"90","縣市":"新竹縣","行政區":"竹東鎮","段":"仁愛段","地號":"626-2","土地面積":"0.05","保留期限":"持續保留","lat":"24.733654","lng":"121.091","source":"保留地","status":"保留中"},{"項次":"91","縣市":"苗栗縣","行政區":"竹南鎮","段":"天聲段","地號":"1064","土地面積":"1","保留期限":"115.12.31","lat":"24.7068886","lng":"120.8768911","source":"保留地","status":"保留中"},{"項次":"92","縣市":"苗栗縣","行政區":"苗栗市","段":"文昌段","地號":"925","土地面積":"0.24","保留期限":"持續保留","lat":"24.563292","lng":"120.8184379","source":"保留地","status":"保留中"},{"項次":"93","縣市":"臺中市","行政區":"北屯區","段":"竹興段","地號":"220","土地面積":"1","保留期限":"115.12.31","lat":"24.1815237","lng":"120.6861019","source":"保留地","status":"保留中"},{"項次":"94","縣市":"臺中市","行政區":"北屯區","段":"北屯段","地號":"270-16","土地面積":"0.0006","保留期限":"持續保留","lat":"24.16338","lng":"120.692634","source":"保留地","status":"保留中"},{"項次":"95","縣市":"臺中市","行政區":"西屯區","段":"中義段","地號":"231","土地面積":"1","保留期限":"持續保留","lat":"24.167464","lng":"120.6574397","source":"保留地","status":"保留中"},{"項次":"96","縣市":"臺中市","行政區":"西區","段":"光明六小段","地號":"3","土地面積":"0.27","保留期限":"115.12.31","lat":"24.1322703","lng":"120.6732226","source":"保留地","status":"保留中"},{"項次":"97","縣市":"臺中市","行政區":"沙鹿區","段":"明秀段","地號":"762","土地面積":"1","保留期限":"持續保留","lat":"24.217451","lng":"120.570564","source":"保留地","status":"保留中"},{"項次":"98","縣市":"臺中市","行政區":"沙鹿區","段":"榜文段","地號":"872","土地面積":"1","保留期限":"持續保留","lat":"24.2377939","lng":"120.5854674","source":"保留地","status":"保留中"},{"項次":"99","縣市":"臺中市","行政區":"東區","段":"旱溪段","地號":"275-4","土地面積":"0.24","保留期限":"115.12.31","lat":"24.1427702","lng":"120.6944233","source":"保留地","status":"保留中"},{"項次":"100","縣市":"臺中市","行政區":"東區","段":"旱溪段","地號":"275-1","土地面積":"0.44","保留期限":"115.12.31","lat":"24.1427702","lng":"120.6944233","source":"保留地","status":"保留中"},{"項次":"101","縣市":"臺中市","行政區":"東區","段":"旱溪段","地號":"275-49","土地面積":"0.04","保留期限":"115.12.31","lat":"24.1427702","lng":"120.6944233","source":"保留地","status":"保留中"},{"項次":"102","縣市":"臺中市","行政區":"東勢區","段":"文昌段","地號":"1189","土地面積":"1.48","保留期限":"115.12.31","lat":"24.2599898","lng":"120.8272085","source":"保留地","status":"保留中"},{"項次":"103","縣市":"臺中市","行政區":"南屯區","段":"新富段","地號":"508","土地面積":"1","保留期限":"115.12.31","lat":"24.1358189","lng":"120.6522571","source":"保留地","status":"保留中"},{"項次":"104","縣市":"臺中市","行政區":"南屯區鎮","段":"福段","地號":"247","土地面積":"1","保留期限":"持續保留","lat":"24.1358189","lng":"120.6522571","source":"保留地","status":"保留中"},{"項次":"105","縣市":"臺中市","行政區":"南屯區","段":"昌明段","地號":"111","土地面積":"0.37","保留期限":"持續保留","lat":"24.1472976","lng":"120.637811","source":"保留地","status":"保留中"},{"項次":"106","縣市":"臺中市","行政區":"梧棲區","段":"三民段","地號":"1498","土地面積":"1.43","保留期限":"115.12.31","lat":"24.2490793","lng":"120.5386546","source":"保留地","status":"保留中"},{"項次":"107","縣市":"臺中市","行政區":"梧棲區","段":"三民段","地號":"1631","土地面積":"4.22","保留期限":"115.12.31","lat":"24.2490793","lng":"120.5386546","source":"保留地","status":"保留中"},{"項次":"108","縣市":"臺中市","行政區":"清水區","段":"海濱段","地號":"835-1","土地面積":"1.03","保留期限":"115.12.31","lat":"24.287995","lng":"120.544719","source":"保留地","status":"保留中"},{"項次":"109","縣市":"臺中市","行政區":"清水區","段":"海濱段","地號":"1029","土地面積":"1","保留期限":"115.12.31","lat":"24.287995","lng":"120.544719","source":"保留地","status":"保留中"},{"項次":"110","縣市":"臺中市","行政區":"龍井區","段":"中社段","地號":"3-3","土地面積":"0.03","保留期限":"115.12.31","lat":"24.2000619","lng":"120.5628912","source":"保留地","status":"保留中"},{"項次":"111","縣市":"臺中市","行政區":"豐原區","段":"議前段","地號":"1202","土地面積":"0.54","保留期限":"115.06.30","lat":"24.2521213","lng":"120.7234816","source":"保留地","status":"保留中"},{"項次":"112","縣市":"臺中市","行政區":"梧棲區","段":"三民段","地號":"1491","土地面積":"0.74","保留期限":"115.06.30","lat":"24.2490793","lng":"120.5386546","source":"保留地","status":"保留中"},{"項次":"113","縣市":"臺中市","行政區":"西屯區","段":"福林段","地號":"304","土地面積":"0.07","保留期限":"115.12.31","lat":"24.1769764","lng":"120.6424333","source":"保留地","status":"保留中"},{"項次":"114","縣市":"彰化縣","行政區":"彰化市","段":"南郭坑子內小段","地號":"45-56","土地面積":"1.36","保留期限":"115.12.31","lat":"24.0708896","lng":"120.5471241","source":"保留地","status":"保留中"},{"項次":"115","縣市":"彰化縣","行政區":"彰化市","段":"南郭坑子內小段","地號":"45-445","土地面積":"0.03","保留期限":"115.12.31","lat":"24.0708896","lng":"120.5471241","source":"保留地","status":"保留中"},{"項次":"116","縣市":"彰化縣","行政區":"彰化市","段":"大埔段","地號":"485-17","土地面積":"0.27","保留期限":"115.12.31","lat":"24.07375","lng":"120.583999","source":"保留地","status":"保留中"},{"項次":"117","縣市":"彰化縣","行政區":"彰化市","段":"南郭南郭小段","地號":"1-7","土地面積":"0.86","保留期限":"115.12.31","lat":"24.0708896","lng":"120.5471241","source":"保留地","status":"保留中"},{"項次":"118","縣市":"彰化縣","行政區":"和美鎮","段":"和北段","地號":"675","土地面積":"1","保留期限":"持續保留","lat":"24.118899","lng":"120.4969033","source":"保留地","status":"保留中"},{"項次":"119","縣市":"彰化縣","行政區":"彰化市","段":"大埔段","地號":"316","土地面積":"1","保留期限":"115.12.31","lat":"24.07375","lng":"120.583999","source":"保留地","status":"保留中"},{"項次":"120","縣市":"南投縣","行政區":"竹山鎮","段":"中山段","地號":"982","土地面積":"0.22","保留期限":"115.12.31","lat":"23.7539908","lng":"120.6864211","source":"保留地","status":"保留中"},{"項次":"121","縣市":"雲林縣","行政區":"北港鎮","段":"北辰段","地號":"1195","土地面積":"1","保留期限":"115.12.31","lat":"23.5752348","lng":"120.2991764","source":"保留地","status":"保留中"},{"項次":"122","縣市":"雲林縣","行政區":"虎尾鎮","段":"大學段","地號":"248","土地面積":"1","保留期限":"115.12.31","lat":"23.7162184","lng":"120.4242401","source":"保留地","status":"保留中"},{"項次":"123","縣市":"雲林縣","行政區":"麥寮鄉","段":"泰順段","地號":"355-17","土地面積":"0.31","保留期限":"持續保留","lat":"23.7517282","lng":"120.2576801","source":"保留地","status":"保留中"},{"項次":"124","縣市":"嘉義市","行政區":"","段":"港子坪段","地號":"205","土地面積":"1","保留期限":"115.12.31","lat":"23.4800751","lng":"120.4491113","source":"保留地","status":"保留中"},{"項次":"125","縣市":"嘉義市","行政區":"","段":"港子坪段","地號":"204-6","土地面積":"0.20","保留期限":"115.12.31","lat":"23.4800751","lng":"120.4491113","source":"保留地","status":"保留中"},{"項次":"126","縣市":"嘉義縣","行政區":"民雄鄉","段":"興南段","地號":"959","土地面積":"0.000682","保留期限":"持續保留","lat":"23.51483","lng":"120.43056","source":"保留地","status":"保留中"},{"項次":"127","縣市":"嘉義縣","行政區":"民雄鄉","段":"興南段","地號":"954-2","土地面積":"0.17","保留期限":"持續保留","lat":"23.51483","lng":"120.43056","source":"保留地","status":"保留中"},{"項次":"128","縣市":"臺南市","行政區":"永康區","段":"忠孝段","地號":"161-2","土地面積":"0.01","保留期限":"持續保留","lat":"23.0101126","lng":"120.2464872","source":"保留地","status":"保留中"},{"項次":"129","縣市":"臺南市","行政區":"東區","段":"育樂段","地號":"302","土地面積":"0.65","保留期限":"115.12.31","lat":"22.98133","lng":"120.2224227","source":"保留地","status":"保留中"},{"項次":"130","縣市":"臺南市","行政區":"東區","段":"竹篙厝段","地號":"1678-66","土地面積":"0.86","保留期限":"持續保留","lat":"22.964706","lng":"120.234283","source":"保留地","status":"保留中"},{"項次":"131","縣市":"臺南市","行政區":"南區","段":"省躬段","地號":"630-3","土地面積":"0.27","保留期限":"115.12.31","lat":"22.932526","lng":"120.180406","source":"保留地","status":"保留中"},{"項次":"132","縣市":"臺南市","行政區":"新營區","段":"長勝段","地號":"71","土地面積":"1","保留期限":"115.12.31","lat":"23.3119567","lng":"120.3089541","source":"保留地","status":"保留中"},{"項次":"133","縣市":"臺南市","行政區":"新營區","段":"長勝段","地號":"15","土地面積":"1","保留期限":"持續保留","lat":"23.3119567","lng":"120.3089541","source":"保留地","status":"保留中"},{"項次":"134","縣市":"臺南市","行政區":"永康區","段":"平道段","地號":"61","土地面積":"1","保留期限":"115.12.31","lat":"23.0211799","lng":"120.262788","source":"保留地","status":"保留中"},{"項次":"135","縣市":"高雄市","行政區":"大樹區","段":"九曲段","地號":"24","土地面積":"1","保留期限":"115.12.31","lat":"22.6569904","lng":"120.425175","source":"保留地","status":"保留中"},{"項次":"136","縣市":"高雄市","行政區":"小港區","段":"孔宅段","地號":"12","土地面積":"1","保留期限":"115.12.31","lat":"22.5797398","lng":"120.3715302","source":"保留地","status":"保留中"},{"項次":"137","縣市":"高雄市","行政區":"仁武區","段":"八德段","地號":"237","土地面積":"0.42","保留期限":"115.12.31","lat":"22.6866559","lng":"120.3449683","source":"保留地","status":"保留中"},{"項次":"138","縣市":"高雄市","行政區":"前鎮區","段":"興南段","地號":"5-1","土地面積":"0.29","保留期限":"115.12.31","lat":"22.5970794","lng":"120.3147208","source":"保留地","status":"保留中"},{"項次":"139","縣市":"屏東縣","行政區":"屏東市","段":"瑞光段","地號":"773-4","土地面積":"0.02","保留期限":"持續保留","lat":"22.6723353","lng":"120.5107002","source":"保留地","status":"保留中"},{"項次":"140","縣市":"屏東縣","行政區":"屏東市","段":"香揚段","地號":"88","土地面積":"1","保留期限":"115.12.31","lat":"22.6641399","lng":"120.5094923","source":"保留地","status":"保留中"},{"項次":"141","縣市":"屏東縣","行政區":"萬丹鄉","段":"萬全段","地號":"196","土地面積":"0.17","保留期限":"持續保留","lat":"22.591522","lng":"120.4703258","source":"保留地","status":"保留中"},{"項次":"142","縣市":"臺東縣","行政區":"台東市","段":"台東段","地號":"796","土地面積":"1","保留期限":"115.12.31","lat":"22.761315","lng":"121.1439117","source":"保留地","status":"保留中"},{"項次":"143","縣市":"臺東縣","行政區":"台東市","段":"新生段","地號":"1750-3","土地面積":"0.32","保留期限":"115.12.31","lat":"22.761315","lng":"121.1439117","source":"保留地","status":"保留中"},{"項次":"144","縣市":"臺東縣","行政區":"台東市","段":"新生段","地號":"1750-5","土地面積":"0.03","保留期限":"115.12.31","lat":"22.761315","lng":"121.1439117","source":"保留地","status":"保留中"},{"項次":"145","縣市":"花蓮縣","行政區":"花蓮市","段":"國風段","地號":"1544","土地面積":"1","保留期限":"115.12.31","lat":"23.9910732","lng":"121.6111949","source":"保留地","status":"保留中"},{"項次":"146","縣市":"花蓮縣","行政區":"花蓮市","段":"民德段","地號":"559","土地面積":"0.21","保留期限":"115.12.31","lat":"23.9910732","lng":"121.6111949","source":"保留地","status":"保留中"},{"項次":"147","縣市":"花蓮縣","行政區":"花蓮市","段":"民德段","地號":"575-2","土地面積":"0.24","保留期限":"115.12.31","lat":"23.9910732","lng":"121.6111949","source":"保留地","status":"保留中"},{"項次":"148","縣市":"花蓮縣","行政區":"玉里鎮","段":"玉昌段","地號":"509","土地面積":"1.11","保留期限":"115.12.31","lat":"23.3898217","lng":"121.3770336","source":"保留地","status":"保留中"},{"項次":"149","縣市":"連江縣","行政區":"南竿鄉","段":"津沙段","地號":"911-1","土地面積":"0.005526","保留期限":"持續保留","lat":"26.1476951","lng":"119.9147816","source":"保留地","status":"保留中"},{"項次":"150","縣市":"連江縣","行政區":"南竿鄉","段":"珠螺段","地號":"522-2","土地面積":"0.01","保留期限":"持續保留","lat":"26.1534361","lng":"119.9306863","source":"保留地","status":"保留中"},{"項次":"151","縣市":"連江縣","行政區":"南竿鄉","段":"津沙段","地號":"910","土地面積":"1","保留期限":"持續保留","lat":"26.1476951","lng":"119.9147816","source":"保留地","status":"保留中"},{"項次":"152","縣市":"連江縣","行政區":"莒光鄉","段":"田沃段","地號":"971-3","土地面積":"0.06","保留期限":"115.07.31","lat":"25.9785662","lng":"119.9408065","source":"保留地","status":"保留中"},{"項次":"153","縣市":"金門縣","行政區":"金湖鎮","段":"太湖劃測段","地號":"662-6","土地面積":"1.48","保留期限":"115.12.31","lat":"24.4398059","lng":"118.426292","source":"保留地","status":"保留中"}];
+
+const CITY_NAME_FIX={'臺北市':'台北市','臺中市':'台中市','臺南市':'台南市'};
+const STATUS_COLOR={'完工':'#52c4a0','管理中':'#52c4a0','申租中':'#52c4a0','興建中':'#e86c5a','規劃中':'#4a90d9'};
+const STATUS_CLASS={'完工':'good','管理中':'good','申租中':'good','興建中':'build','規劃中':'plan'};
+const COUNTY_GEOJSON_URL_PRIMARY='https://raw.githubusercontent.com/g0v/twgeojson/master/json/twCounty2010.geo.json';
+const COUNTY_GEOJSON_URL_FALLBACK='https://cdn.jsdelivr.net/npm/taiwan-atlas/counties-10t.json';
+const COUNTY_NAME_ALIAS={'桃園縣':'桃園市'};
+const CITY_VIEWS={
+  '台北市':{bbox:[[121.4537,24.9603],[121.6672,25.2098]]},
+  '新北市':{bbox:[[121.3058,24.7598],[122.0338,25.3329]]},
+  '桃園市':{bbox:[[121.0000,24.7000],[121.4500,25.3500]]},
+  '台中市':{bbox:[[120.3500,23.9000],[121.2000,24.5000]]},
+  '台南市':{bbox:[[119.9000,22.7000],[120.7000,23.4000]]},
+  '高雄市':{bbox:[[120.0500,22.3000],[120.7500,23.1000]]},
+};
+const CITY_POPULATION={'台北市':2380000,'新北市':4040000,'桃園市':2340000,'台中市':2860000,'台南市':1860000,'高雄市':2730000};
+
+function startApp(){
+console.log('[App] startApp() called, mapboxgl.accessToken set:',!!mapboxgl.accessToken);
+let HOUSING=[],RESERVE=[],sourceFilter='all',cityFilter='all',statusFilter='all',reserveMode='housing',searchQ='',activeId=null,cityPieChart=null;
+
+if(!mapboxgl.accessToken){
+  console.error('[App] mapboxgl.accessToken is missing, map cannot be created');
+  return;
+}
+const map=new mapboxgl.Map({container:'map',style:'mapbox://styles/mapbox/dark-v11',center:[120.9,23.8],zoom:7,pitch:0,bearing:0});
+console.log('[App] mapboxgl.Map instance created');
+map.on('error',e=>{
+  const msg=e&&e.error?e.error.message:String(e);
+  console.error('[Map] error event:',msg);
+  if(/authoriz|access token|401|403|forbidden/i.test(msg)){
+    console.log('[Token] token was rejected by Mapbox. Clearing it and reloading to show the input screen again.');
+    localStorage.removeItem('mapbox_token');
+    sessionStorage.setItem('mapbox_token_error',msg);
+    location.reload();
+  }
+});
+map.addControl(new mapboxgl.NavigationControl({showCompass:false}),'bottom-right');
+
+// 鎖死 2D 視角：停用旋轉／傾斜手勢，無論如何操作都不會變成 3D 傾斜視角
+map.dragRotate.disable();
+map.touchZoomRotate.disableRotation();
+if(map.touchPitch)map.touchPitch.disable();
+if(map.keyboard&&map.keyboard.disableRotation)map.keyboard.disableRotation();
+map.setPitch(0);
+map.setBearing(0);
+
+// ── 篩選（供側欄清單與統計使用，與 map filter 邏輯保持一致） ──
+function filteredHousing(){
+  return HOUSING.filter(h=>
+    (sourceFilter==='all'||h.source===sourceFilter)&&
+    (cityFilter==='all'||h.city===cityFilter)&&
+    (statusFilter==='all'||h.status===statusFilter)&&
+    (!searchQ||h.name.includes(searchQ)||h.city.includes(searchQ)||h.district.includes(searchQ))
+  );
+}
+function filteredReserve(){
+  return RESERVE.filter(r=>cityFilter==='all'||r.city===cityFilter);
+}
+function buildHousingMapFilter(forcedSource){
+  const conds=['all'];
+  if(forcedSource)conds.push(['==',['get','source'],forcedSource]);
+  if(sourceFilter!=='all')conds.push(['==',['get','source'],sourceFilter]);
+  if(cityFilter!=='all')conds.push(['==',['get','city'],cityFilter]);
+  if(statusFilter!=='all')conds.push(['==',['get','status'],statusFilter]);
+  if(searchQ)conds.push(['any',
+    ['in',searchQ,['get','name']],
+    ['in',searchQ,['get','city']],
+    ['in',searchQ,['get','district']]
+  ]);
+  return conds;
+}
+function buildReserveMapFilter(){
+  const conds=['all'];
+  if(cityFilter!=='all')conds.push(['==',['get','city'],cityFilter]);
+  return conds;
+}
+
+// ── 側欄清單 ──
+function renderList(){
+  const list=document.getElementById('housing-list');
+  list.innerHTML='';
+  if(reserveMode==='reserve'){
+    const f=filteredReserve();
+    if(!f.length){list.innerHTML='<div class="empty-state"><div class="empty-icon">🔍</div><div class="empty-text">找不到符合的保留地</div></div>';return}
+    f.forEach((r,idx)=>{
+      const el=document.createElement('div');
+      el.className='housing-item'+(r.id===activeId?' active':'');
+      el.innerHTML=`<div class="item-index">${idx+1}.</div><div class="item-body"><div class="item-name">${r.name}</div><div class="item-meta"><span class="item-city">${r.city} ${r.district}</span><span class="item-units">▪ ${r.area||'—'} 公頃</span><span class="item-status status-plan">${r.period||'—'}</span></div></div>`;
+      el.onclick=()=>flyToItem(r);
+      list.appendChild(el);
+    });
+    return;
+  }
+  const f=filteredHousing();
+  if(!f.length){list.innerHTML='<div class="empty-state"><div class="empty-icon">🔍</div><div class="empty-text">找不到符合的社會住宅</div></div>';return}
+  f.forEach((h,idx)=>{
+    const el=document.createElement('div');
+    el.className='housing-item'+(h.id===activeId?' active':'');
+    const unitsText=(isFinite(h.units)&&h.units>0)?`<span class="item-units">▪ ${h.units.toLocaleString()} 戶</span>`:'';
+    el.innerHTML=`<div class="item-index">${idx+1}.</div><div class="item-body"><div class="item-name">${h.name}</div><div class="item-meta"><span class="item-city">${h.city} ${h.district}</span>${unitsText}<span class="item-status status-${STATUS_CLASS[h.status]||'plan'}">${h.status}</span></div></div>`;
+    el.onclick=()=>flyToItem(h);
+    list.appendChild(el);
+  });
+}
+
+function flyToItem(h){
+  activeId=h.id;
+  map.flyTo({center:[h.lng,h.lat],zoom:14,duration:800});
+  new mapboxgl.Popup({offset:12,closeButton:true}).setLngLat([h.lng,h.lat]).setHTML(popupHTML(h)).addTo(map);
+  renderList();
+}
+
+function updateStats(){
+  if(reserveMode==='reserve'){
+    const f=filteredReserve();
+    document.getElementById('total-count-label').textContent='保留地筆數';
+    document.getElementById('total-units-label').textContent='保留地總面積（公頃）';
+    document.getElementById('data-source-label').textContent='到期狀況';
+    document.getElementById('total-count').textContent=f.length;
+    document.getElementById('total-units').textContent=f.reduce((s,r)=>s+(parseFloat(r.area)||0),0).toFixed(2);
+    const continuous=f.filter(r=>r.period==='持續保留').length;
+    const limited=f.length-continuous;
+    document.getElementById('data-source').textContent=`持續 ${continuous} ／ 有期限 ${limited}`;
+    return;
+  }
+  document.getElementById('total-count-label').textContent='社會住宅案件';
+  document.getElementById('total-units-label').textContent='總戶數';
+  document.getElementById('data-source-label').textContent='來源分布';
+  const f=filteredHousing();
+  document.getElementById('total-count').textContent=f.length;
+  document.getElementById('total-units').textContent=f.reduce((s,h)=>s+(isFinite(h.units)?h.units:0),0).toLocaleString();
+  const central=f.filter(h=>h.source==='中央').length;
+  const local=f.filter(h=>h.source==='地方').length;
+  document.getElementById('data-source').textContent=`中央 ${central} ／ 地方 ${local}`;
+}
+
+// ── Popup ──
+function popupHTML(r){
+  const isReserve=r.source==='保留地';
+  const tag=isReserve?'保留地':(r.source==='中央'?'中央興辦':'地方自辦');
+  const addrRow=r.address?`<div class="popup-row"><span class="popup-key">地址</span><span class="popup-val">${r.address}</span></div>`:'';
+  let bodyRows;
+  if(isReserve){
+    bodyRows=
+      `<div class="popup-row"><span class="popup-key">土地面積</span><span class="popup-val">${r.area||'—'} 公頃</span></div>`+
+      `<div class="popup-row"><span class="popup-key">保留期限</span><span class="popup-val">${r.period||'—'}</span></div>`;
+  }else{
+    const unitsVal=(r.units&&isFinite(r.units)&&r.units>0)?`${Number(r.units).toLocaleString()} 戶`:'資料補充中';
+    bodyRows=`<div class="popup-row"><span class="popup-key">戶數</span><span class="popup-val">${unitsVal}</span></div>`;
+  }
+  const urlRow=r.url?`<div class="popup-row"><span class="popup-key">官網</span><span class="popup-val"><a href="${r.url}" target="_blank" rel="noopener">前往查看</a></span></div>`:'';
+  return `<div class="popup-inner"><div class="popup-tag">${tag}</div><div class="popup-name">${r.name}</div>`+
+    `<div class="popup-row"><span class="popup-key">地點</span><span class="popup-val">${r.city} ${r.district}</span></div>`+
+    addrRow+bodyRows+
+    `<div class="popup-row"><span class="popup-key">狀態</span><span class="popup-val" style="color:${STATUS_COLOR[r.status]||'#f5c842'}">${r.status}</span></div>`+
+    urlRow+`</div>`;
+}
+
+function populateCityOptions(){
+  const cities=new Set();
+  HOUSING.forEach(h=>h.city&&cities.add(h.city));
+  RESERVE.forEach(r=>r.city&&cities.add(r.city));
+  const sel=document.getElementById('city-select');
+  [...cities].sort((a,b)=>a.localeCompare(b,'zh-Hant')).forEach(c=>{
+    const opt=document.createElement('option');opt.value=c;opt.textContent=c;sel.appendChild(opt);
+  });
+}
+
+function flyToCity(city){
+  if(city==='all'){
+    map.flyTo({center:[120.9,23.8],zoom:7,pitch:0,bearing:0,duration:1000});
+    return;
+  }
+  const view=CITY_VIEWS[city];
+  if(view){
+    map.fitBounds(view.bbox,{padding:40,duration:1000});
+    return;
+  }
+  const pts=[...HOUSING,...RESERVE].filter(p=>p.city===city&&isFinite(p.lat)&&isFinite(p.lng));
+  if(pts.length){
+    const lats=pts.map(p=>p.lat),lngs=pts.map(p=>p.lng);
+    map.fitBounds([[Math.min(...lngs),Math.min(...lats)],[Math.max(...lngs),Math.max(...lats)]],{padding:60,duration:1000});
+  }
+}
+
+function setMapShifted(shifted){
+  document.getElementById('map').classList.toggle('shifted',shifted);
+  document.querySelector('.legend').classList.toggle('shifted',shifted);
+  setTimeout(()=>map.resize(),320);
+}
+
+function updateCityPanel(city){
+  const panel=document.getElementById('city-panel');
+  if(city==='all'){
+    panel.classList.remove('visible');
+    setMapShifted(false);
+    return;
+  }
+  const sumUnits=list=>list.reduce((s,h)=>s+(isFinite(h.units)?h.units:0),0);
+  const cityHousing=HOUSING.filter(h=>h.city===city);
+  const central=cityHousing.filter(h=>h.source==='中央').length;
+  const local=cityHousing.filter(h=>h.source==='地方').length;
+  const goodUnits=sumUnits(cityHousing.filter(h=>STATUS_CLASS[h.status]==='good'));
+  const buildUnits=sumUnits(cityHousing.filter(h=>h.status==='興建中'));
+  const planUnits=sumUnits(cityHousing.filter(h=>h.status==='規劃中'));
+  const population=CITY_POPULATION[city];
+  const density=population?goodUnits/population*10000:null;
+
+  document.getElementById('city-panel-title').textContent=city;
+  document.getElementById('cp-total').textContent=`${cityHousing.length} 件（中央 ${central} ／ 地方 ${local}）`;
+  document.getElementById('cp-good').textContent=`${goodUnits.toLocaleString()} 戶`;
+  document.getElementById('cp-build').textContent=`${buildUnits.toLocaleString()} 戶`;
+  document.getElementById('cp-plan').textContent=`${planUnits.toLocaleString()} 戶`;
+  document.getElementById('cp-density').textContent=density!=null?`${density.toFixed(1)} 戶／萬人`:'無人口資料';
+
+  if(cityPieChart)cityPieChart.destroy();
+  cityPieChart=new Chart(document.getElementById('cp-pie'),{
+    type:'pie',
+    data:{labels:['完工/管理中','興建中','規劃中'],datasets:[{data:[goodUnits,buildUnits,planUnits],backgroundColor:['#52c4a0','#e86c5a','#4a90d9']}]},
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:true,position:'bottom',labels:{color:'rgba(255,255,255,0.7)',boxWidth:10,font:{size:9},padding:8}}}
+    }
+  });
+
+  const cmp=document.getElementById('cp-compare');
+  if(density!=null){
+    const allDensities=Object.keys(CITY_POPULATION).map(c=>{
+      const u=sumUnits(HOUSING.filter(h=>h.city===c&&STATUS_CLASS[h.status]==='good'));
+      return u/CITY_POPULATION[c]*10000;
+    });
+    const avg=allDensities.reduce((a,b)=>a+b,0)/allDensities.length;
+    const diff=density-avg;
+    cmp.classList.toggle('below',diff<0);
+    cmp.textContent=diff>=0
+      ?`高於六都平均每萬人 ${avg.toFixed(1)} 戶，多出 ${diff.toFixed(1)} 戶`
+      :`低於六都平均每萬人 ${avg.toFixed(1)} 戶，少了 ${Math.abs(diff).toFixed(1)} 戶`;
+  }else{
+    cmp.classList.remove('below');
+    cmp.textContent='此城市無人口資料，無法計算每萬人密度比較';
+  }
+
+  panel.classList.add('visible');
+  setMapShifted(true);
+}
+
+function applyFilters(){
+  if(map.getLayer('housing-circle'))map.setFilter('housing-circle',buildHousingMapFilter('中央'));
+  if(map.getLayer('housing-diamond'))map.setFilter('housing-diamond',buildHousingMapFilter('地方'));
+  if(map.getLayer('reserve-circle'))map.setFilter('reserve-circle',buildReserveMapFilter());
+  renderList();
+  updateStats();
+}
+
+function applyReserveMode(){
+  const showHousing=reserveMode==='housing'||reserveMode==='both';
+  const showReserveLayer=reserveMode==='reserve'||reserveMode==='both';
+  if(map.getLayer('housing-circle'))map.setLayoutProperty('housing-circle','visibility',showHousing?'visible':'none');
+  if(map.getLayer('housing-diamond'))map.setLayoutProperty('housing-diamond','visibility',showHousing?'visible':'none');
+  if(map.getLayer('reserve-circle'))map.setLayoutProperty('reserve-circle','visibility',showReserveLayer?'visible':'none');
+  renderList();
+  updateStats();
+}
+
+// ── 座標有效範圍檢查 ──
+// 原始需求是 lat 21-26 / lng 119-123，但該範圍會把金門（約24.4N,118.4E）與馬祖（約26.1-26.2N,119.9-120E）
+// 等離島的真實座標也排除，因此擴大為 lat 21.5-26.5 / lng 118-123，只過濾掉真正異常的座標。
+function isValidCoord(lat,lng){
+  return isFinite(lat)&&isFinite(lng)&&lat>=21.5&&lat<=26.5&&lng>=118&&lng<=123;
+}
+function filterInvalidCoords(list,label){
+  const valid=[],removed=[];
+  list.forEach(item=>{
+    if(isValidCoord(item.lat,item.lng))valid.push(item);
+    else removed.push(item);
+  });
+  if(removed.length){
+    console.log(`[座標過濾] ${label} 移除 ${removed.length} 筆異常座標：`,
+      removed.map(r=>`${r.name}（lat:${r.lat}, lng:${r.lng}）`));
+  }
+  return valid;
+}
+
+// ── 台中官網個別案件頁面回傳 404，統一改連到入口頁 ──
+function fixUrl(url){
+  if(url&&url.includes('17zu.taichung.gov.tw'))return 'https://17zu.taichung.gov.tw/Portal/Index';
+  return url;
+}
+
+// ── 資料處理：CSV row → 內部物件 → GeoJSON ──
+function initData(){
+  const housingParsed=HOUSING_DATA.map((r,i)=>({
+    id:i,
+    name:r.name||'未命名',
+    city:r.city||'',
+    district:r.district||'',
+    status:r.status||'',
+    address:r.address||'',
+    units:parseInt(r.units,10),
+    lat:parseFloat(r.lat),
+    lng:parseFloat(r.lng),
+    url:fixUrl(r.url)||'',
+    source:r.source||''
+  }));
+  HOUSING=filterInvalidCoords(housingParsed,'社宅資料 HOUSING_DATA');
+
+  const reserveParsed=LAND_DATA.map((r,i)=>({
+    id:'r'+i,
+    name:`${r['段']||''}${r['地號']||''}`,
+    city:CITY_NAME_FIX[r['縣市']]||r['縣市']||'',
+    district:r['行政區']||'',
+    status:r['status']||'保留中',
+    address:'',
+    units:NaN,
+    lat:parseFloat(r.lat),
+    lng:parseFloat(r.lng),
+    url:'',
+    source:r['source']||'保留地',
+    area:r['土地面積']||'',
+    period:r['保留期限']||''
+  }));
+  RESERVE=filterInvalidCoords(reserveParsed,'保留地資料 LAND_DATA');
+
+  populateCityOptions();
+  document.getElementById('reserve-count-badge').textContent=`${RESERVE.length}筆`;
+}
+
+function housingGeoJSON(){
+  return {
+    type:'FeatureCollection',
+    features:HOUSING.map(h=>({
+      type:'Feature',
+      geometry:{type:'Point',coordinates:[h.lng,h.lat]},
+      properties:{
+        id:h.id,name:h.name,city:h.city,district:h.district,status:h.status,
+        address:h.address,units:(isFinite(h.units)&&h.units>0)?h.units:null,
+        unitsNum:isFinite(h.units)?h.units:0,url:h.url,source:h.source
+      }
+    }))
+  };
+}
+function reserveGeoJSON(){
+  return {
+    type:'FeatureCollection',
+    features:RESERVE.map(r=>({
+      type:'Feature',
+      geometry:{type:'Point',coordinates:[r.lng,r.lat]},
+      properties:{
+        id:r.id,name:r.name,city:r.city,district:r.district,status:r.status,
+        address:r.address,units:null,unitsNum:0,url:r.url,source:r.source,
+        area:r.area,period:r.period
+      }
+    }))
+  };
+}
+
+// ── 縣市密度 Choropleth ──
+async function fetchCountyGeoJSON(){
+  try{
+    const resp=await fetch(COUNTY_GEOJSON_URL_PRIMARY);
+    if(!resp.ok)throw new Error('primary HTTP '+resp.status);
+    const geo=await resp.json();
+    if(!geo.features||!geo.features.length)throw new Error('primary empty features');
+    geo.features.forEach(f=>{
+      f.properties.countyName=f.properties.COUNTYNAME||f.properties.name||f.properties.name_traditional_chinese||'';
+    });
+    return geo;
+  }catch(e){
+    console.info('主要縣市邊界來源載入失敗，改用備援 TopoJSON 來源',e.message);
+    const resp2=await fetch(COUNTY_GEOJSON_URL_FALLBACK);
+    const topo=await resp2.json();
+    const objKey=Object.keys(topo.objects).find(k=>k!=='nation')||Object.keys(topo.objects)[0];
+    const geo=topojson.feature(topo,topo.objects[objKey]);
+    geo.features.forEach(f=>{
+      f.properties.countyName=f.properties.COUNTYNAME||f.properties.name||'';
+    });
+    return geo;
+  }
+}
+
+async function addCountyLayer(){
+  try{
+    const geo=await fetchCountyGeoJSON();
+    const unitsByCity={};
+    HOUSING.forEach(h=>{
+      if(!h.city)return;
+      const u=isFinite(h.units)?h.units:0;
+      unitsByCity[h.city]=(unitsByCity[h.city]||0)+u;
+    });
+    // 避免同一縣市（例如台北市／新北市為 GeoJSON 中各自獨立的 feature）被重複加入
+    const seenCounties=new Set();
+    geo.features=geo.features.filter(f=>{
+      let name=COUNTY_NAME_ALIAS[f.properties.countyName]||f.properties.countyName;
+      f.properties.countyName=name;
+      if(seenCounties.has(name))return false;
+      seenCounties.add(name);
+      f.properties.units=unitsByCity[name]||0;
+      return true;
+    });
+    if(map.getLayer('counties-fill'))return;
+    map.addSource('counties',{type:'geojson',data:geo});
+    map.addLayer({
+      id:'counties-fill',type:'fill',source:'counties',
+      paint:{
+        'fill-color':['step',['get','units'],
+          'rgba(255,255,255,0)',
+          1,'rgba(74,144,217,0.35)',
+          5001,'rgba(74,144,217,0.55)',
+          20001,'rgba(82,196,160,0.65)'
+        ],
+        'fill-opacity':1
+      }
+    });
+    map.addLayer({
+      id:'counties-outline',type:'line',source:'counties',
+      paint:{'line-color':'rgba(255,255,255,0.3)','line-width':0.8}
+    });
+  }catch(e){
+    console.info('縣市邊界圖層載入失敗',e);
+  }
+}
+
+// ── 中央／地方用「形狀」區分，不再用邊框：中央＝圓形，地方＝菱形（正方形旋轉45度） ──
+// Mapbox GL 的 circle 圖層只能畫圓形，菱形改用 symbol 圖層＋預先畫好的菱形圖示（icon-image），
+// 用 icon-color 依狀態上色、icon-size 依 unitsNum 分三個等級，效果等同 CSS transform:rotate(45deg) 的正方形。
+const STATUS_MARKER_COLOR=['match',['get','status'],
+  '完工','#52c4a0','管理中','#52c4a0','申租中','#52c4a0',
+  '興建中','#e86c5a','規劃中','#4a90d9','#999999'];
+
+function buildDiamondIcon(){
+  const size=64,half=22;
+  const canvas=document.createElement('canvas');
+  canvas.width=size;canvas.height=size;
+  const ctx=canvas.getContext('2d');
+  const cx=size/2,cy=size/2;
+  ctx.beginPath();
+  ctx.moveTo(cx,cy-half);
+  ctx.lineTo(cx+half,cy);
+  ctx.lineTo(cx,cy+half);
+  ctx.lineTo(cx-half,cy);
+  ctx.closePath();
+  ctx.fillStyle='#ffffff';
+  ctx.fill();
+  return ctx.getImageData(0,0,size,size);
+}
+
+// ── 社宅／保留地圖層 ──
+function addMarkerLayers(){
+  map.addImage('diamond-icon',buildDiamondIcon(),{sdf:true});
+
+  map.addSource('housing',{type:'geojson',data:housingGeoJSON()});
+  map.addLayer({
+    id:'housing-circle',type:'circle',source:'housing',
+    filter:buildHousingMapFilter('中央'),
+    paint:{
+      'circle-color':STATUS_MARKER_COLOR,
+      'circle-radius':['step',['get','unitsNum'],5,100,7,500,9],
+      'circle-stroke-width':1,
+      'circle-stroke-color':'rgba(255,255,255,0.6)'
+    }
+  });
+  map.addLayer({
+    id:'housing-diamond',type:'symbol',source:'housing',
+    filter:buildHousingMapFilter('地方'),
+    layout:{
+      'icon-image':'diamond-icon',
+      'icon-size':['step',['get','unitsNum'],0.24,100,0.34,500,0.44],
+      'icon-allow-overlap':true,
+      'icon-ignore-placement':true
+    },
+    paint:{
+      'icon-color':STATUS_MARKER_COLOR,
+      'icon-opacity':1
+    }
+  });
+
+  map.addSource('reserve',{type:'geojson',data:reserveGeoJSON()});
+  map.addLayer({
+    id:'reserve-circle',type:'circle',source:'reserve',
+    layout:{visibility:'none'},
+    paint:{
+      'circle-color':'#f5c842',
+      'circle-radius':5,
+      'circle-stroke-width':1,
+      'circle-stroke-color':'rgba(255,255,255,0.5)'
+    }
+  });
+
+  ['housing-circle','housing-diamond','reserve-circle'].forEach(layerId=>{
+    map.on('click',layerId,e=>{
+      const f=e.features[0];
+      new mapboxgl.Popup({offset:12,closeButton:true})
+        .setLngLat(f.geometry.coordinates.slice())
+        .setHTML(popupHTML(f.properties))
+        .addTo(map);
+    });
+    map.on('mouseenter',layerId,()=>{map.getCanvas().style.cursor='pointer'});
+    map.on('mouseleave',layerId,()=>{map.getCanvas().style.cursor=''});
+  });
+}
+
+// ── OSM 建築輪廓（zoom >= 16） ──
+let buildingLayers=new Set();
+let queriedBuildingIds=new Set();
+let buildingCache={};
+
+function markerKey(lat,lng){return `${lat.toFixed(6)},${lng.toFixed(6)}`}
+
+function clearBuildingLayers(){
+  buildingLayers.forEach(id=>{
+    if(map.getLayer(id+'-fill'))map.removeLayer(id+'-fill');
+    if(map.getLayer(id+'-outline'))map.removeLayer(id+'-outline');
+    if(map.getSource(id))map.removeSource(id);
+  });
+  buildingLayers.clear();
+}
+
+function addBuildingLayer(key,elements){
+  if(!elements||!elements.length)return;
+  const id='bldg-'+key.replace(/[^a-zA-Z0-9]/g,'_');
+  if(map.getSource(id))return;
+  const features=elements.map(way=>{
+    const coords=way.geometry.map(pt=>[pt.lon,pt.lat]);
+    if(coords.length&&(coords[0][0]!==coords[coords.length-1][0]||coords[0][1]!==coords[coords.length-1][1]))coords.push(coords[0]);
+    return {type:'Feature',geometry:{type:'Polygon',coordinates:[coords]},properties:{}};
+  });
+  map.addSource(id,{type:'geojson',data:{type:'FeatureCollection',features}});
+  const beforeId=map.getLayer('housing-circle')?'housing-circle':undefined;
+  map.addLayer({id:id+'-fill',type:'fill',source:id,paint:{'fill-color':'#4a90d9','fill-opacity':0.3}},beforeId);
+  map.addLayer({id:id+'-outline',type:'line',source:id,paint:{'line-color':'#ffffff','line-width':1}},beforeId);
+  buildingLayers.add(id);
+}
+
+async function fetchBuildingOutline(lat,lng){
+  const key=markerKey(lat,lng);
+  if(queriedBuildingIds.has(key)){
+    if(buildingCache[key])addBuildingLayer(key,buildingCache[key]);
+    return;
+  }
+  queriedBuildingIds.add(key);
+  try{
+    const query=`[out:json];way[building](around:100,${lat},${lng});out geom;`;
+    const resp=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:query});
+    const json=await resp.json();
+    const elements=(json.elements||[]).filter(e=>e.geometry&&e.geometry.length>2);
+    buildingCache[key]=elements;
+    addBuildingLayer(key,elements);
+  }catch(e){
+    console.info('Overpass 查詢失敗',e);
+    buildingCache[key]=[];
+  }
+}
+
+map.on('moveend',()=>{
+  if(!map.getLayer('housing-circle'))return;
+  if(map.getZoom()<16){clearBuildingLayers();return}
+  const feats=map.queryRenderedFeatures({layers:['housing-circle','housing-diamond']});
+  const seen=new Set();
+  const uniq=[];
+  feats.forEach(f=>{
+    const [lng,lat]=f.geometry.coordinates;
+    const key=markerKey(lat,lng);
+    if(seen.has(key))return;
+    seen.add(key);
+    uniq.push({lat,lng,key});
+  });
+  uniq.forEach(({lat,lng,key})=>{
+    if(buildingCache[key]&&buildingCache[key].length)addBuildingLayer(key,buildingCache[key]);
+  });
+  uniq.filter(({key})=>!queriedBuildingIds.has(key)).slice(0,5).forEach(({lat,lng})=>fetchBuildingOutline(lat,lng));
+});
+
+// ── 篩選事件 ──
+document.getElementById('source-filter-row').addEventListener('click',e=>{
+  if(!e.target.dataset.source)return;
+  sourceFilter=e.target.dataset.source;
+  document.querySelectorAll('#source-filter-row .filter-btn').forEach(b=>b.classList.toggle('active',b.dataset.source===sourceFilter));
+  applyFilters();
+});
+document.getElementById('status-filter-row').addEventListener('click',e=>{
+  if(!e.target.dataset.status)return;
+  statusFilter=e.target.dataset.status;
+  document.querySelectorAll('#status-filter-row .filter-btn').forEach(b=>b.classList.toggle('active',b.dataset.status===statusFilter));
+  applyFilters();
+});
+document.getElementById('city-select').addEventListener('change',e=>{
+  cityFilter=e.target.value;
+  applyFilters();
+  flyToCity(cityFilter);
+  updateCityPanel(cityFilter);
+});
+document.getElementById('reserve-mode-row').addEventListener('click',e=>{
+  if(!e.target.dataset.mode)return;
+  reserveMode=e.target.dataset.mode;
+  document.querySelectorAll('#reserve-mode-row .filter-btn').forEach(b=>b.classList.toggle('active',b.dataset.mode===reserveMode));
+  applyReserveMode();
+});
+document.getElementById('search-input').addEventListener('input',e=>{searchQ=e.target.value.trim();applyFilters()});
+document.getElementById('analysis-btn').addEventListener('click',()=>window.open('analysis.html','_blank'));
+
+let sidebarOpen=true;
+document.getElementById('sidebar-toggle').addEventListener('click',()=>{
+  sidebarOpen=!sidebarOpen;
+  document.getElementById('sidebar').classList.toggle('collapsed',!sidebarOpen);
+  const btn=document.getElementById('sidebar-toggle');
+  btn.classList.toggle('collapsed',!sidebarOpen);
+  btn.innerHTML=sidebarOpen?'&#8249;':'&#8250;';
+});
+
+map.on('load',async()=>{
+  console.log('[Map] load event fired, map is now visible');
+  initData();
+  await addCountyLayer();
+  addMarkerLayers();
+  document.getElementById('loading-overlay').style.display='none';
+  renderList();
+  updateStats();
+  console.log('[App] initialization complete');
+});
+}
+</script>
+</body>
+</html>
